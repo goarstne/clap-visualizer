@@ -251,7 +251,7 @@ struct Plugin {
     struct Stereo { float l,r; } ring[RingSize]{};
     alignas(64) std::atomic<uint64_t> write{0};
     alignas(64) std::atomic<uint64_t> read{0};
-    std::atomic<double> bpm{0}, beat{0}, sampleRate{48000};
+    std::atomic<double> bpm{0}, beat{0}, seconds{0}, sampleRate{48000};
     std::atomic<uint32_t> signature{(4u<<16)|4}, sequence{0};
     std::atomic<bool> playing{false}, stop{false}, dirty{false}, guiStop{false};
     std::atomic<int> listenPort{0}; // 0 not started, <0 bind failed, else bound port
@@ -507,9 +507,17 @@ struct Plugin {
         }
         if (decoded=="/") decoded="/index.html";
         char resolved[4096];
-        if (webRoot.empty() || !realpath((webRoot+decoded).c_str(),resolved)) { response(c,"404 Not Found","not found"); return; }
-        std::string full=resolved;
-        if (full.compare(0,webRoot.size()+1,webRoot+"/")!=0) { response(c,"403 Forbidden","forbidden path"); return; }
+        // Song mode: the prepared song (tools/songprep.py) the live host plays; a fixed path, not from the request.
+        const char *song=std::getenv("VSTVIS_SONG");
+        std::string full;
+        if (decoded=="/song.json") {
+            if (!song || !*song) { response(c,"404 Not Found","no song"); return; }
+            full=song;
+        } else {
+            if (webRoot.empty() || !realpath((webRoot+decoded).c_str(),resolved)) { response(c,"404 Not Found","not found"); return; }
+            full=resolved;
+            if (full.compare(0,webRoot.size()+1,webRoot+"/")!=0) { response(c,"403 Forbidden","forbidden path"); return; }
+        }
         c.file=open(full.c_str(),O_RDONLY|O_CLOEXEC|O_NONBLOCK);
         struct stat st{};
         if (c.file<0 || fstat(c.file,&st)!=0 || !S_ISREG(st.st_mode)) {
@@ -600,8 +608,8 @@ struct Plugin {
                     for (Client &c:clients) if (c.ws && c.listen && c.output.size()-c.sent<PcmBacklog) queue(c,bytes);
                     pcm.clear();
                 }
-                double tempo,position; bool play; uint32_t sig,seq;
-                do { seq=sequence.load(std::memory_order_acquire); tempo=bpm.load(); position=beat.load(); play=playing.load(); sig=signature.load(); } while ((seq&1) || seq!=sequence.load(std::memory_order_acquire));
+                double tempo,position,time; bool play; uint32_t sig,seq;
+                do { seq=sequence.load(std::memory_order_acquire); tempo=bpm.load(); position=beat.load(); time=seconds.load(); play=playing.load(); sig=signature.load(); } while ((seq&1) || seq!=sequence.load(std::memory_order_acquire));
                 if (link.isEnabled()!=wantLink) link.enable(wantLink);
                 int peers=wantLink ? int(link.numPeers()) : -1;
                 if (peers>0 && !play) {
@@ -629,7 +637,7 @@ struct Plugin {
                     nextTransport=now+std::chrono::milliseconds(50);
                     double rms=count ? std::sqrt(std::max(squaresL,squaresR)/count) : 0;
                     std::string json="{\"type\":\"transport\",\"bpm\":"+number(tempo)+
-                        ",\"playing\":"+(play?"true":"false")+",\"beat\":"+number(position)+
+                        ",\"playing\":"+(play?"true":"false")+",\"beat\":"+number(position)+",\"seconds\":"+number(time)+
                         ",\"tsNum\":"+std::to_string(sig>>16)+",\"tsDen\":"+std::to_string(sig&65535)+
                         ",\"rms\":"+number(std::min(1.0,rms))+",\"peak\":"+number(std::min(1.0,peak))+
                         ",\"sampleRate\":"+number(sampleRate.load())+",\"link\":"+std::to_string(peers)+"}";
@@ -714,6 +722,7 @@ void transport(Plugin &s,const clap_event_transport_t *t) {
     s.sequence.fetch_add(1,std::memory_order_acq_rel);
     s.bpm=t && (t->flags&CLAP_TRANSPORT_HAS_TEMPO) && std::isfinite(t->tempo) ? t->tempo : 0;
     s.beat=t && (t->flags&CLAP_TRANSPORT_HAS_BEATS_TIMELINE) ? double(t->song_pos_beats)/CLAP_BEATTIME_FACTOR : 0;
+    s.seconds=t && (t->flags&CLAP_TRANSPORT_HAS_SECONDS_TIMELINE) ? double(t->song_pos_seconds)/CLAP_SECTIME_FACTOR : 0;
     s.playing=t && (t->flags&CLAP_TRANSPORT_IS_PLAYING);
     s.signature=t && (t->flags&CLAP_TRANSPORT_HAS_TIME_SIGNATURE) ? (uint32_t(t->tsig_num)<<16)|t->tsig_denom : (4u<<16)|4;
     s.sequence.fetch_add(1,std::memory_order_release);

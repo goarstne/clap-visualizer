@@ -165,7 +165,7 @@ for (const routine of ['zoom', 'spin', 'flash', 'unknown']) {
   if (shot.routine === 'spin') {
     assert.strictEqual(first.s, 0);
     const half = test.layers(0, start + 300)[0];
-    assert.strictEqual(half.s, 0.3); assert.strictEqual(half.r, 2 * Math.PI);
+    assert(Math.abs(half.s - 0.3) < 1e-10); assert(Math.abs(half.r - 2 * Math.PI) < 1e-10);
   }
   if (shot.routine === 'flash') {
     assert.strictEqual(test.flashAt, start);
@@ -194,12 +194,16 @@ assert.deepStrictEqual(normalize({ v: 2, tag: { neon: true, spin: true, drip: 1,
 assert.deepStrictEqual(normalize({ v: 2, tag: { neon: true, future: true } }).tag, { ...tagState(['neon']), future: true });
 assert.strictEqual(normalize({ v: 2 }, normalize({ v: 2, tag: { pulse: true } })).tag.pulse, true);
 require(path.join(web, 'tags.js'));
-const { parse } = global.window.VJTags;
+const { parse, textToStrokes, CAPS, FLAIRS } = global.window.VJTags;
 assert.deepStrictEqual(global.window.VJTags.MODES, tagModes);
+assert.deepStrictEqual(CAPS, ['skinny', 'fat', 'chisel']);
+assert.deepStrictEqual(FLAIRS, ['underline', 'crown', 'halo', 'quotes', 'none']);
 assert.strictEqual(parse(null), null);
 assert.strictEqual(parse([{ p: [1] }, { c: '#fff' }]), null);
-const tag = parse([{ c: '#ffe600', w: 0.02, p: [0, 0, 500, 0, 500, 1000] }, { c: 'url(x)', w: 99, p: [-50, 2000, 'x', 400] }]);
+const tag = parse([{ c: '#ffe600', w: 0.02, cap: 'fat', p: [0, 0, 500, 0, 500, 1000] }, { c: 'url(x)', w: 99, cap: 'invalid', p: [-50, 2000, 'x', 400] }]);
 assert.strictEqual(tag.strokes.length, 2);
+assert.strictEqual(tag.strokes[0].cap, 'fat');
+assert.strictEqual(tag.strokes[1].cap, 'skinny');
 assert.deepStrictEqual(Array.from(tag.strokes[0].points), [0, 0, 0.5, 0, 0.5, 1]);
 // 0.5 of the 1280 px width, then the full 720 px height.
 assert.deepStrictEqual(Array.from(tag.strokes[0].length), [0, 640, 1360]);
@@ -208,7 +212,16 @@ assert(tag.strokes[1].color === '#ffffff' && Math.abs(tag.strokes[1].width - 0.0
 assert(tag.drips.length >= 2 && tag.path > 1360);
 // A flood of points is cut off instead of stalling the display.
 assert.strictEqual(parse([{ p: Array(20000).fill(5) }]).strokes[0].count, 4000);
-console.log('Graffiti tags: state modes and stroke parsing OK');
+// Single-stroke lyric generator produces valid, clamped spray strokes with flairs and word gaps.
+assert.deepStrictEqual(textToStrokes('   '), []);
+for (const flair of FLAIRS) {
+  const lyricStrokes = textToStrokes('DROP THE BASS! ÄÖÜß 2026', { c: '#3dff6e', w: 0.022, cap: 'chisel', flair, slot: 2 });
+  assert(lyricStrokes.length >= 18 && lyricStrokes.every(s => s.c === '#3dff6e' && s.cap === 'chisel' && s.p.length >= 4));
+  const parsedLyric = parse(lyricStrokes);
+  assert(parsedLyric && parsedLyric.strokes.length === lyricStrokes.length && parsedLyric.path > 1500 && parsedLyric.drips.length >= lyricStrokes.length);
+  assert(lyricStrokes.some(s => s.gap > 0), 'word/flair gaps included for spray pacing');
+}
+console.log('Graffiti tags: state modes, cap styles, lyric handstyle generator and stroke parsing OK');
 
 // Shader types saved under their former German names still load.
 assert.strictEqual(viz.rename('◆ Sterne'), '◆ Stars');

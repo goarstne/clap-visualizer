@@ -36,6 +36,8 @@ tools/guitest: tools/guitest.cpp $(HEADERS)
 
 test: all
 	python3 tools/selftest.py
+	python3 tools/songprep.py --selftest
+	node tools/songtest.js
 	node tools/webtest.js
 	node tools/linktest.js
 	node tools/livetest.js
@@ -63,6 +65,7 @@ install: all pictures
 	install -d "$(BIN_DIR)" "$(APP_DIR)"
 	install -m 755 build/clapvisualizer-live "$(BIN_DIR)/clapvisualizer-live"
 	install -m 755 plugin/clapvisualizer-launch "$(BIN_DIR)/clapvisualizer"
+	install -m 755 tools/songprep.py "$(BIN_DIR)/clapvisualizer-songprep"
 	printf '[Desktop Entry]\nType=Application\nName=CLAP Visualizer\nComment=Live visuals: DAW or live mode with Ableton Link\nExec=%s/clapvisualizer\nIcon=applications-multimedia\nCategories=AudioVideo;\n' "$(BIN_DIR)" > "$(APP_DIR)/clapvisualizer.desktop"
 
 clean:

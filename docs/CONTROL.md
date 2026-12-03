@@ -102,12 +102,13 @@ A page left open across an update keeps running old code and would overwrite the
 The remote's canvas switch replaces the dashboard with a 16:9 wall. Strokes are drawn with the finger; the finish button sends the tag and clears the wall for the next one.
 
 ```json
-{"type":"tag","strokes":[{"c":"#ffe600","w":0.018,"p":[200,700,300,250,400,700]}]}
+{"type":"tag","strokes":[{"c":"#ffe600","w":0.018,"cap":"fat","p":[200,700,300,250,400,700]}]}
+{"type":"tag","live":1,"strokes":[{"c":"#3dff6e","w":0.018,"cap":"chisel","p":[120,500,220,480]}]}
 {"type":"trig","k":"tag","fx":"burst","q":"bar"}
 {"type":"tags","n":2}
 ```
 
-`tag` is transient and not stored. `c` is `#rrggbb`, `w` the line width relative to the picture height (0.003..0.08), `p` a flat list of x,y pairs in 0..1000 with the origin at the top left. The remote keeps a tag under 4000 points and thins it out to stay below 60 kB; displays clamp everything and keep the six newest tags. Displays answer every change with `tags` (number on the wall).
+`tag` is transient and not stored. `c` is `#rrggbb`, `w` the line width relative to the picture height (0.003..0.08), `cap` the optional spray nozzle style (`skinny`, `fat`, `chisel`), `p` a flat list of x,y pairs in 0..1000 with the origin at the top left. When `live` (an id) is present, the display updates that tag in-place while the finger draws (or removes it when `strokes` is empty). `VJTags.textToStrokes(text, opts)` converts lyric lines into single-stroke street-handstyle tags with optional flairs (`underline`, `crown`, `halo`, `quotes`, `none`). The remote keeps a tag under 4000 points and thins it out to stay below 60 kB; displays clamp everything and keep the six newest tags. Displays answer every change with `tags` (number on the wall).
 
 Sixteen buttons sit above the wall in two rows. `write` replays the strokes over 1.4 s, `burst` scatters the points and reassembles them (0.9 s) and `wipe` fades all tags out (0.6 s) — these are quantized triggers with pending keys `tag<fx>`. Everything else is a boolean in `state.tag`; scenes do not include them.
 
@@ -169,7 +170,8 @@ fx.setImage(i, image); // null clears layer
 fx.setDepth(map, size); // camera depth map from depth.js: size×size bytes, 255 = nearest
 fx.destroy();
 const tags = VJTags.create();
-tags.add(strokes, now); tags.trigger('burst', now);
+const strokes = VJTags.textToStrokes('DROP THE BASS', { c: '#ffe600', w: 0.018, cap: 'fat', flair: 'underline', slot: 0 });
+tags.add(strokes, now, { live: 1, writeMs: 1000 }); tags.trigger('burst', now);
 if (tags.render(now, state.tag, pulse, clock)) params.tag = tags.canvas; // 1280×720, transparent; clock in beats
 params.tagBlend = 0; // 1 add, 2 difference, 3 melt
 ```

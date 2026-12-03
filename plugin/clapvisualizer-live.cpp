@@ -3,10 +3,13 @@
 // stdin carries stereo float32 at 48 kHz. There is no transport, so with Ableton Link on (it starts
 // on here) tempo and bar come from the DJ app. The controller state is kept in
 // ~/.config/clapvisualizer/live.json. VSTVIS_NO_WINDOW=1 runs without the window (tests).
+// Song mode: VSTVIS_SONG names a prepared song (tools/songprep.py) whose audio arrives on stdin from
+// its start; the host then plays a transport of its own from the song's tempo and first bar.
 #include <clap/clap.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -41,6 +44,11 @@ void save(const clap_plugin_t *plugin,const clap_plugin_state_t *state,const std
     // Write and rename, so a crash never leaves half a file.
     std::ofstream file(path+".tmp",std::ios::binary|std::ios::trunc); file<<out.data; file.close();
     if (file) std::rename((path+".tmp").c_str(),path.c_str());
+}
+// One number of the song file, e.g. "bpm"; the file is ours (tools/songprep.py), so no JSON parser.
+double field(const std::string &json,const char *key) {
+    size_t at=json.find(std::string("\"")+key+"\":");
+    return at==std::string::npos ? 0 : std::atof(json.c_str()+at+std::strlen(key)+3);
 }
 xcb_atom_t atom(xcb_connection_t *c,const char *name) {
     xcb_intern_atom_reply_t *reply=xcb_intern_atom_reply(c,xcb_intern_atom(c,0,std::strlen(name),name),nullptr);
@@ -86,6 +94,13 @@ int main(int argc,char **argv) {
     if (!plugin->activate(plugin,48000,block,block)) { std::fprintf(stderr,"clapvisualizer-live: plugin does not activate\n"); return 1; }
     std::signal(SIGINT,[](int){quit=1;}); std::signal(SIGTERM,[](int){quit=1;}); std::signal(SIGPIPE,SIG_IGN);
 
+    double songBpm=0, songFirst=0;
+    if (const char *song=std::getenv("VSTVIS_SONG")) {
+        std::ifstream file(song,std::ios::binary); std::string json(std::istreambuf_iterator<char>(file),{});
+        songBpm=field(json,"bpm"); songFirst=field(json,"first");
+        if (songBpm<=0) std::fprintf(stderr,"clapvisualizer-live: %s has no tempo, playing without transport\n",song);
+    }
+
     std::thread audio([&]{
         plugin->start_processing(plugin);
         std::vector<float> frames(block*2), left(block), right(block), outL(block), outR(block);
@@ -102,7 +117,19 @@ int main(int argc,char **argv) {
             filled+=size_t(n);
             if (filled<frames.size()*sizeof(float)) continue;
             for (int i=0;i<block;++i) { left[i]=frames[2*i]; right[i]=frames[2*i+1]; }
-            proc.steady_time=int64_t(samples); samples+=block; filled=0;
+            proc.steady_time=int64_t(samples);
+            clap_event_transport_t transport{};
+            if (songBpm>0) {
+                double at=double(samples)/48000, beats=(at-songFirst)*songBpm/60;
+                transport.header={sizeof(transport),0,CLAP_CORE_EVENT_SPACE_ID,CLAP_EVENT_TRANSPORT,0};
+                transport.flags=CLAP_TRANSPORT_HAS_TEMPO|CLAP_TRANSPORT_HAS_BEATS_TIMELINE|CLAP_TRANSPORT_HAS_SECONDS_TIMELINE|CLAP_TRANSPORT_HAS_TIME_SIGNATURE|CLAP_TRANSPORT_IS_PLAYING;
+                transport.song_pos_beats=clap_beattime(std::llround(beats*CLAP_BEATTIME_FACTOR));
+                transport.song_pos_seconds=clap_sectime(std::llround(at*CLAP_SECTIME_FACTOR));
+                transport.tempo=songBpm; transport.tsig_num=4; transport.tsig_denom=4;
+                transport.bar_start=clap_beattime(std::llround(std::floor(beats/4)*4*CLAP_BEATTIME_FACTOR)); transport.bar_number=int32_t(std::floor(beats/4));
+                proc.transport=&transport;
+            }
+            samples+=block; filled=0;
             plugin->process(plugin,&proc);
         }
         plugin->stop_processing(plugin); finished=true;

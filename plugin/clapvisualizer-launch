@@ -1,7 +1,9 @@
 #!/bin/bash
 # Start window. DAW: opens REAPER, the visualizer runs as a plugin in the project. Live: takes a
 # sound card input or output directly and follows the DJ app over Ableton Link. Live + Auto DJ:
-# the same with auto mode on and the display full screen in its own browser window.
+# the same with auto mode on and the display full screen in its own browser window. Song: plays one
+# song file with its lyrics and song parts (tools/songprep.py prepares them once), auto mode, full screen.
+#   clapvisualizer song FILE   starts a song without the dialogs
 set -u
 BIN=$(dirname "$(readlink -f "$0")")
 CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}/clapvisualizer
@@ -19,15 +21,42 @@ choose() {
     --column="" --column=id --column="" --hide-column=2 --print-column=2 "${first[@]}" "${rest[@]}"
 }
 
+song=""
+if [ "${1:-}" = song ] && [ -n "${2:-}" ]; then mode=song; song=$(readlink -f "$2")
+else
 mode=$(printf '%s\t%s\n' \
+  song "Song – pick an MP3 or FLAC, lyrics and song parts run along, auto mode, full screen" \
   auto "Live + Auto DJ – Ableton Link, auto mode, display full screen" \
   live "Live – Ableton Link, you play the visuals from the controller" \
   daw "DAW – open REAPER, the visualizer runs as a plugin in the project" \
   | choose "CLAP Visualizer" "How do you want to start?" "$(cat "$CONFIG/mode" 2>/dev/null)") || exit 0
 [ -n "$mode" ] || exit 0
 echo "$mode" > "$CONFIG/mode"
+fi
 if [ "$mode" = daw ]; then exec setsid -f reaper; fi
 
+if [ "$mode" = song ]; then
+  if [ -z "$song" ]; then
+    song=$(zenity --file-selection --title="CLAP Visualizer – song" --filename="$(cat "$CONFIG/song" 2>/dev/null)" \
+      --file-filter="Songs | *.mp3 *.flac *.m4a *.ogg *.wav") || exit 0
+  fi
+  [ -f "$song" ] || { echo "clapvisualizer: no song file $song" >&2; exit 1; }
+  echo "$song" > "$CONFIG/song"
+  data="${song%.*}.song.json"
+  prep="$BIN/clapvisualizer-songprep"; [ -x "$prep" ] || prep="$BIN/../tools/songprep.py"
+  if [ ! -f "$data" ]; then
+    if command -v zenity >/dev/null; then
+      "$prep" "$song" 2>&1 | zenity --progress --pulsate --auto-close --no-cancel --title="CLAP Visualizer" --text="Preparing the song: tempo, lyrics and song parts …"
+    else "$prep" "$song"; fi
+    [ -f "$data" ] || { zenity --error --text="The song could not be prepared." 2>/dev/null || echo "clapvisualizer: preparing $song failed" >&2; exit 1; }
+  fi
+  export VSTVIS_SONG="$data" VSTVIS_AUTO=1
+  # One decoder feeds the speakers and the visualizer, so both stay on the same sample.
+  ffmpeg -v error -nostdin -re -i "$song" -f f32le -ar 48000 -ac 2 - \
+    | tee >(pw-play --raw --format f32 --rate 48000 --channels 2 --latency 30ms -) \
+    | "$BIN/clapvisualizer-live" &
+  live=$!
+else
 source=$(pactl -f json list sources | jq -r '.[] | [.name, if (.name | endswith(".monitor")) then "What plays on: " + (.description | sub("^Monitor of "; "")) else "Input: " + .description end] | @tsv' \
   | choose "CLAP Visualizer – sound" "Where does the music come from?\nSwitch Ableton Link on in djay first." "$(cat "$CONFIG/last" 2>/dev/null)") || exit 0
 [ -n "$source" ] || exit 0
@@ -36,7 +65,8 @@ echo "$source" > "$CONFIG/last"
 [ "$mode" = auto ] && export VSTVIS_AUTO=1
 pw-record --target "$source" --rate 48000 --channels 2 --format f32 - | "$BIN/clapvisualizer-live" &
 live=$!
-if [ "$mode" = auto ]; then
+fi
+if [ "$mode" = auto ] || [ "$mode" = song ]; then
   for _ in $(seq 50); do curl -sf -o /dev/null "http://localhost:$PORT/" && break; sleep 0.1; done
   # A browser instance of its own, so the kiosk flags apply and the usual windows stay as they are.
   browser=$(command -v brave || command -v chromium || command -v google-chrome-stable)

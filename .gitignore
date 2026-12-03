@@ -15,3 +15,4 @@ web/vendor/depth/
 /pictures/
 /demo/*.mp4
 *.f32
+__pycache__/

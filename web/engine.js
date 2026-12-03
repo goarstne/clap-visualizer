@@ -53,6 +53,10 @@
     if (!['off', 'beat', 'bar', '4bar'].includes(state.quant)) state.quant = 'bar';
     if (![0, 4, 8, 16, 32].includes(state.autoBars)) state.autoBars = 8;
     state.random = !!state.random; state.locked = !!state.locked; state.auto = !!state.auto;
+    // Song mode: lyrics on the display, and how many seconds earlier (+) or later (−) they come.
+    state.lyrics = state.lyrics !== false; state.lyricOffset = clamp(+state.lyricOffset, -3, 3, 0);
+    // Song mode with auto: the sung lines are sprayed onto the graffiti wall.
+    state.lyricTags = state.lyricTags !== false;
     const scenes = Array.isArray(raw.scenes) ? raw.scenes : previous.scenes || [];
     state.scenes = Array.from({ length: 8 }, (_, i) => scenes[i] && typeof scenes[i] === 'object'
       ? { ...scenes[i], deckA: rename(scenes[i].deckA), deckB: rename(scenes[i].deckB) } : null);
@@ -101,6 +105,53 @@
     if (bar % 8 === 0 && hot && rng() < 0.5) plan.section = pick(sections, rng);
     if (bar % 8 === 0 && hot && rng() < 0.4) plan.shot = pick(['zoom', 'spin', 'flash'], rng);
     return plan;
+  }
+
+  // Song mode (tools/songprep.py): the song parts lead. A part change brings a new look and a new
+  // preset, the chorus a strong effect and a shot; intro, breaks and outro stay calm, without fills.
+  // Inside a part the 8-bar looks and the fills of autoPlan go on.
+  const partEnergy = { intro: 0.6, inter: 0.6, outro: 0.6, verse: 1, pre: 1.1, bridge: 0.9, chorus: 1.3 };
+  function songPlan(plan, part, previous, rng = Math.random) {
+    const out = { ...plan, preset: false, section: null, shot: null };
+    if ((partEnergy[part] || 1) < 0.7) out.fill = null;
+    if (part === previous) return out;
+    out.look = true; out.preset = previous !== null;
+    if (part === 'chorus') { out.section = pick(sections, rng); out.shot = pick(['zoom', 'spin', 'flash'], rng); }
+    if (part === 'bridge') out.section = pick(sections, rng);
+    return out;
+  }
+
+  // Build-up while nobody sings (cues from tools/songprep.py): drums alone are dark, black and white,
+  // with a flash on every beat; the bass brings colour and a zoom pump, the synth trails and motion.
+  // Stage 3, the singing, is the normal song director with MilkDrop presets.
+  const buildViz = [['◆ Grid', '◆ Oscilloscope', '◆ Circle'], ['◆ Tunnel', '◆ Circle', '◆ Spectrum'], ['◆ Plasma', '◆ Stars', '◆ Mandelbulb', '◆ Mandelbox']];
+  const stageNames = ['drums', '+ bass', '+ synth'];
+  function buildLook(stage, rng = Math.random) {
+    const { fx } = autoLook(1, rng), sync = {};
+    Object.assign(fx, { kaleido: 0, mirror: 0, trails: 0, rgb: 0, warp: 0, dx: 0, dy: 0, rot: 0, zoom: 0 });
+    if (stage === 0) { Object.assign(fx, { sat: 0, hue: 0, contrast: 1.5, bright: 1.6, speed: 0.8 }); sync.bright = '1'; }
+    if (stage === 1) { Object.assign(fx, { sat: 0.6, contrast: 1.25, bright: 1, speed: 0.9, zoom: 0.4 }); sync.zoom = '1'; }
+    if (stage === 2) {
+      Object.assign(fx, { sat: 1.2, contrast: 1.1, bright: 1, speed: 1, zoom: 0.3, trails: between(0.4, 0.6, rng), rot: between(0.1, 0.2, rng) * (rng() < 0.5 ? -1 : 1) });
+      sync.zoom = '1';
+    }
+    return { fx, sync, viz: buildViz[stage] };
+  }
+
+  // Sprayed lyrics: colour, nozzle and flair per song part (tags.js); the chorus gets the crown.
+  const sprayStyles = {
+    verse: { c: '#f8fafc', w: 0.014, cap: 'skinny', flair: 'none' },
+    pre: { c: '#ff4fd8', w: 0.016, cap: 'chisel', flair: 'underline' },
+    chorus: { c: '#ffe600', w: 0.024, cap: 'fat', flair: 'crown' },
+    bridge: { c: '#3dff6e', w: 0.018, cap: 'chisel', flair: 'halo' }
+  };
+  sprayStyles.outro = sprayStyles.chorus;
+
+  // Index of the last entry of a list sorted by t that has started at time t, or -1.
+  function at(list, t) {
+    let low = 0, high = list.length - 1, found = -1;
+    while (low <= high) { const mid = (low + high) >> 1; if (list[mid].t <= t) { found = mid; low = mid + 1; } else high = mid - 1; }
+    return found;
   }
 
   // Effect targets and beat sync for one phrase. Gain and the band levels stay as the DJ set them.
@@ -168,7 +219,13 @@
       this.flashes = []; this.flashAt = this.kickAt = -Infinity; this.strobeStep = null;
       this.transition = null; this.lastFrame = performance.now(); this.lastPending = 0;
       this.lastAutoBar = null; this.lastSwitch = this.lastFrame; this.hasState = false;
-      this.auto = null;
+      this.auto = null; this.song = null; this.lyricShown = null;
+      this.lyricsBox = document.getElementById('lyrics'); this.partBox = document.getElementById('part');
+      root.fetch('song.json').then(response => response.ok ? response.json() : null).then(song => {
+        if (!song || !Array.isArray(song.sections)) return;
+        const timed = list => (Array.isArray(list) ? list : []).filter(item => item && Number.isFinite(item.t)).sort((a, b) => a.t - b.t);
+        this.song = { sections: timed(song.sections), lyrics: timed(song.lyrics), cues: timed(song.cues), offset: Number.isFinite(song.offset) ? song.offset : 0 };
+      }).catch(() => {});
       const scale = Number(new URLSearchParams(root.location.search).get('scale'));
       this.scale = Number.isFinite(scale) && scale > 0 ? Math.min(scale, 1) : 1;
       this.ratio = Math.min(root.devicePixelRatio || 1, 2);
@@ -311,6 +368,25 @@
       auto.queue = auto.queue.filter(item => !item.done);
       if (bar === auto.bar) return;
       const first = auto.bar === null; auto.bar = bar;
+      if (this.song) {
+        const t = this.songTime(now), part = this.songPart(t), stage = this.songStage(t), previous = first ? null : auto.part;
+        let plan = first ? {} : autoPlan(bar, energy, Math.random);
+        if (stage < 3) {
+          // Building up: fills only once the bass is in, the look changes with the stage.
+          plan = stage ? { fill: plan.fill } : {};
+          if (first || stage !== auto.stage) this.build(stage, now);
+        } else plan = songPlan(plan, part, previous);
+        // The singing comes in: from the shader build-up over to a MilkDrop preset.
+        if (!first && auto.stage < 3 && stage === 3) {
+          plan.preset = false;
+          const milk = this.names.filter(name => !this.vizNames.includes(name));
+          if (milk.length && !this.state.locked) { this.state.blend = 1; this.show(pick(milk, Math.random), now); }
+        }
+        auto.part = part; auto.stage = stage;
+        // The stage change is also a part change, so autoBar's new look sends the state.
+        this.autoBar(plan, bar * perBar, perBar, partEnergy[part] || energy, now);
+        return;
+      }
       this.autoBar(first ? { look: true } : autoPlan(bar, energy, Math.random), bar * perBar, perBar, energy, now);
     }
 
@@ -420,7 +496,67 @@
         if (Number.isFinite(data[key])) this.transport[key] = data[key];
       }
       if (typeof data.playing === 'boolean') this.transport.playing = data.playing;
+      if (Number.isFinite(data.seconds)) this.transport.seconds = data.seconds;
       this.transportAt = performance.now();
+    }
+
+    songTime(now = performance.now()) {
+      return (this.transport.seconds || 0) + (this.transport.playing ? Math.min(0.25, Math.max(0, now - this.transportAt) / 1000) : 0);
+    }
+
+    songPart(t) { const i = this.song ? at(this.song.sections, t) : -1; return i < 0 ? 'intro' : String(this.song.sections[i].label); }
+
+    // 0 drums, 1 bass, 2 synth while nobody sings (intro, breaks), else 3.
+    songStage(t) {
+      if (!this.song || !['intro', 'inter'].includes(this.songPart(t))) return 3;
+      const i = at(this.song.sections, t), start = i < 0 ? 0 : this.song.sections[i].t;
+      let stage = 0;
+      for (const cue of this.song.cues) if (cue.t >= start - 0.01 && cue.t <= t) stage = Math.max(stage, cue.in === 'synth' ? 2 : cue.in === 'bass' ? 1 : 0);
+      return stage;
+    }
+
+    // Song mode with auto: every sung line goes onto the wall while it is sung, written over the
+    // time until the next line. A new part wipes the wall first; the wall keeps six tags.
+    sprayLyrics(now) {
+      const song = this.song;
+      if (!song || !this.auto || !this.tags || !root.VJTags || !this.state.lyricTags) return;
+      const t = this.songTime(now) + song.offset + this.state.lyricOffset, i = at(song.lyrics, t);
+      if (i === this.sprayed) return;
+      this.sprayed = i;
+      const line = song.lyrics[i], next = song.lyrics[i + 1];
+      // Only lines that start now (not when joining mid-song), with words, at most one per 1.5 s.
+      if (!line || t - line.t > 1 || !/[a-z0-9]/i.test(String(line.text)) || now - (this.sprayAt || -Infinity) < 1500) return;
+      const part = this.songPart(line.t);
+      if (part !== this.sprayPart) { if (this.sprayPart) this.tags.trigger('wipe', now); this.sprayPart = part; this.spraySlot = 0; }
+      const strokes = root.VJTags.textToStrokes(String(line.text), { ...(sprayStyles[part] || sprayStyles.verse), slot: this.spraySlot++ });
+      const writeMs = next ? Math.min(3000, Math.max(600, (next.t - line.t) * 600)) : 2000;
+      if (this.tags.add(strokes, now, { writeMs })) { this.sprayAt = now; this.socket.send({ type: 'tags', n: this.tags.count() }); }
+    }
+
+    build(stage, now, rng = Math.random) {
+      const state = this.state, look = buildLook(stage, rng);
+      Object.assign(state.fx, look.fx); state.sync = look.sync; this.target = { ...state.fx };
+      const viz = look.viz.filter(name => this.vizNames.includes(name));
+      if (viz.length && !state.locked) { state.blend = stage ? 2 : 1; this.show(pick(viz, rng), now); }
+      this.sendState();
+    }
+
+    // Current line large, the next one small; a line goes after 8 s or at an empty LRC line.
+    showLyrics(now) {
+      const box = this.lyricsBox, song = this.song;
+      if (!box || !song) return;
+      const on = this.state.lyrics, t = this.songTime(now) + song.offset + this.state.lyricOffset;
+      const i = at(song.lyrics, t), line = song.lyrics[i], next = song.lyrics[i + 1];
+      const now_ = line && t - line.t < 8 ? String(line.text || '') : '';
+      const soon = next && next.t - t < 4 ? String(next.text || '') : '';
+      const songNow = this.songTime(now), stage = this.songStage(songNow);
+      const part = this.songPart(songNow) + (stage < 3 ? ' · ' + stageNames[stage] : '');
+      const key = on ? now_ + '\n' + soon + '\n' + part : '';
+      if (key === this.lyricShown) return;
+      this.lyricShown = key;
+      box.hidden = !on || !(now_ || soon);
+      box.firstElementChild.textContent = now_; box.lastElementChild.textContent = soon;
+      if (this.partBox) { this.partBox.hidden = !on; this.partBox.textContent = part; }
     }
 
     beatNow(now = performance.now()) {
@@ -474,10 +610,11 @@
         if (message.on === true) this.camAsked = -Infinity;
         if (this.cam) this.cam.message(message).catch(() => {});
       } else if (message.type === 'tag') {
-        if (this.tags && this.tags.add(message.strokes, now)) this.socket.send({ type: 'tags', n: this.tags.count() });
+        const writeMs = !message.live && this.transport.playing && this.transport.bpm > 0 ? Math.round(120000 / this.transport.bpm) : undefined;
+        if (this.tags && this.tags.add(message.strokes, now, { ...message, writeMs: message.writeMs || writeMs })) this.socket.send({ type: 'tags', n: this.tags.count() });
       } else if (message.type === 'trig' && ['swap', 'load', 'scene', 'next', 'prev', 'random', 'title', 'show', 'img', 'tag'].includes(message.k)) {
         const quant = message.q || this.state.quant;
-        const key = message.k === 'img' ? 'img' + message.i : message.k === 'tag' ? 'tag' + message.fx : message.k;
+        const key = message.k === 'img' ? 'img' + message.i : message.k === 'tag' ? 'tag' + (message.fx || 'send') : message.k;
         if (quant === 'off' || !this.transport.playing || this.transport.bpm <= 0) {
           this.pending.delete(key); this.execute(message, now);
         } else {
@@ -570,7 +707,14 @@
           return;
         }
         case 'tag':
-          if (!this.tags || !this.tags.trigger(message.fx, now)) return;
+          if (!this.tags) return;
+          if (Array.isArray(message.strokes)) {
+            const writeMs = this.transport.playing && this.transport.bpm > 0 ? Math.round(120000 / this.transport.bpm) : undefined;
+            if (this.tags.add(message.strokes, now, { ...message, writeMs: message.writeMs || writeMs })) this.socket.send({ type: 'tags', n: this.tags.count() });
+            this.socket.send({ type: 'pending', k: 'tag' + (message.fx || 'send'), beats: 0 });
+            return;
+          }
+          if (!this.tags.trigger(message.fx, now)) return;
           this.socket.send({ type: 'pending', k: 'tag' + message.fx, beats: 0 });
           // A wipe empties the wall once its fade has run.
           if (message.fx === 'wipe') this.socket.send({ type: 'tags', n: 0 });
@@ -717,7 +861,7 @@
 
     tick(now) {
       const dt = Math.max(0.001, Math.min(0.1, (now - this.lastFrame) / 1000)); this.lastFrame = now;
-      const beat = this.beatNow(now); this.actions(now, beat); this.autoplay(now, beat, dt); this.effects(dt, beat);
+      const beat = this.beatNow(now); this.actions(now, beat); this.autoplay(now, beat, dt); this.effects(dt, beat); this.showLyrics(now); this.sprayLyrics(now);
       if (this.transition) {
         const progress = Math.max(0, Math.min(1, (now - this.transition.start) / this.transition.duration));
         this.mix = this.transition.from + (this.transition.to - this.transition.from) * progress;
@@ -808,5 +952,5 @@
     root.addEventListener('pointermove', pointer); root.addEventListener('pointerdown', pointer); pointer();
     return engine;
   }
-  root.VJEngine = { start, Engine, normalize, nextBoundary, autoPlan, autoLook };
+  root.VJEngine = { start, Engine, normalize, nextBoundary, autoPlan, autoLook, songPlan, at, buildLook };
 })(window);
