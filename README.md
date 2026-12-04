@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8.svg)](LICENSE)
 ![Plugin: CLAP](https://img.shields.io/badge/Plugin-CLAP-a855f7)
-![Linux ARM64 / x86_64](https://img.shields.io/badge/Linux-ARM64%20%7C%20x86__64-22c55e)
+![Linux ARM64](https://img.shields.io/badge/Linux-ARM64-22c55e)
 ![macOS: djay Pro bridge](https://img.shields.io/badge/macOS-djay%20Pro%20bridge-f59e0b)
 ![WebGL2](https://img.shields.io/badge/WebGL2-Butterchurn%20%2B%20raymarching-ef4444)
 ![Ableton Link](https://img.shields.io/badge/Ableton-Link-111827)
