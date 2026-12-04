@@ -274,6 +274,18 @@ console.log('Legacy shader names: mapped to the English ones OK');
   assert.deepStrictEqual({ ...test.state.fx, gain: 1.5 }, before.fx, 'auto off brings the effects back');
   assert(test.state.fx.gain === 2 && test.state.sync.hue === '4' && !test.state.img[0].on);
   console.log('Auto mode: phrase rules, calm breaks, looks in range, held effects released, settings restored OK');
+
+  // Render scale: slow frames step it down, a quiet spell probes up, a failed probe waits twice as long, ?scale pins it.
+  const speed = Object.assign(Object.create(Engine.prototype), { scale: 1, fixedScale: false, frameMs: [], scaleChanged: -Infinity, probeWait: 8000, resize() { resizes++; } });
+  let resizes = 0, clock = 100000;
+  const run = (ms, frames = 20) => { for (let i = 0; i < frames; i++) speed.adapt(ms, clock += 16); };
+  run(30); assert(Math.abs(speed.scale - 0.8) < 0.001 && resizes === 1, 'slow frames: one step down');
+  run(60); assert(speed.scale < 0.5 && resizes === 2, 'very slow frames: a bigger step');
+  run(16); assert(resizes === 2, 'no probe before the wait is over');
+  clock += 9000; run(16, 20); assert(speed.scale > 0.55 && resizes === 3 && speed.scaleUp, 'quiet spell: one step up');
+  run(30); assert(speed.probeWait === 16000, 'a failed probe doubles the wait');
+  Object.assign(speed, { fixedScale: true, scale: 1 }); run(80, 90); assert(speed.scale === 1, 'pinned scale stays');
+  console.log('Render scale: steps down on slow frames, probes up after a wait, backs off after a failed probe, pinned by ?scale OK');
 }
 
 // ISF generators: header inputs become uniforms, ES 1 names are translated, a clash with an ES 3 built-in is renamed.

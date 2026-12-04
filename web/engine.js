@@ -8,6 +8,7 @@
     trails: [0, 0.97, 0], rgb: [0, 1, 0], gain: [0.2, 3, 1],
     bass: [0, 3, 1], mid: [0, 3, 1], treb: [0, 3, 1]
   };
+  const MIN_SCALE = 0.2;
   const periods = { '1/2': 0.5, '1': 1, '2': 2, '4': 4, '8': 8 };
   const moments = ['glitch', 'stutter', 'tunnel', 'edges', 'pixel', 'vortex', 'thermal', 'shock', 'flash', 'black', 'invert', 'freeze', 'kick', 'mirror', 'kaleido', 'strobe',
     'zoom', 'spin', 'rgb', 'trails', 'hue', 'mono', 'shake', 'turbo', 'cmosh'];
@@ -260,7 +261,11 @@
         this.song = { sections: timed(song.sections), lyrics: timed(song.lyrics), cues: timed(song.cues), offset: Number.isFinite(song.offset) ? song.offset : 0 };
       }).catch(() => {});
       const scale = Number(new URLSearchParams(root.location.search).get('scale'));
-      this.scale = Number.isFinite(scale) && scale > 0 ? Math.min(scale, 1) : 1;
+      // ?scale=… pins the resolution; otherwise it adapts to the frame time (adapt()) and starts where the last run ended.
+      this.fixedScale = Number.isFinite(scale) && scale > 0;
+      const saved = Number(root.localStorage && root.localStorage.getItem('vjScale'));
+      this.scale = this.fixedScale ? Math.min(scale, 1) : saved >= MIN_SCALE && saved <= 1 ? saved : 1;
+      this.frameMs = []; this.scaleChanged = -Infinity; this.probeWait = 8000;
       this.ratio = Math.min(root.devicePixelRatio || 1, 2);
       const butterchurn = root.butterchurn && (root.butterchurn.default || root.butterchurn);
       if (!butterchurn || !this.names.length) throw new Error('Butterchurn or presets are missing.');
@@ -301,6 +306,24 @@
     showError(error) {
       this.errorOverlay.style.display = 'flex';
       this.errorOverlay.querySelector('p').textContent = error.message || String(error);
+    }
+
+    // Frame times of the last 20 frames decide the render scale (all canvases, the page stretches them): below
+    // about 48 fps it drops by a step, and after a quiet spell it probes one step up again. A failed probe doubles the wait.
+    adapt(ms, now) {
+      if (this.fixedScale || (root.document && root.document.hidden)) { this.frameMs.length = 0; return; }
+      this.frameMs.push(ms);
+      if (this.frameMs.length < 20) return;
+      const median = this.frameMs.sort((x, y) => x - y)[10]; this.frameMs.length = 0;
+      let next = this.scale;
+      if (median > 21) {
+        next = Math.max(MIN_SCALE, this.scale * (median > 36 ? 0.6 : 0.8));
+        if (now - this.scaleChanged < 6000 && this.scaleUp) this.probeWait = Math.min(60000, this.probeWait * 2);
+        this.scaleUp = false;
+      } else if (this.scale < 1 && now - this.scaleChanged > this.probeWait) { next = Math.min(1, this.scale / 0.8); this.scaleUp = true; }
+      if (Math.abs(next - this.scale) < 0.01) return;
+      this.scale = next; this.scaleChanged = now; this.resize();
+      try { root.localStorage.setItem('vjScale', next.toFixed(2)); } catch (_) { /* private mode */ }
     }
 
     resize() {
@@ -1059,6 +1082,7 @@
 
     tick(now) {
       const dt = Math.max(0.001, Math.min(0.1, (now - this.lastFrame) / 1000)); this.lastFrame = now;
+      this.adapt(dt * 1000, now);
       const beat = this.beatNow(now); this.actions(now, beat); this.autoplay(now, beat, dt); this.effects(dt, beat); this.showLyrics(now); this.sprayLyrics(now);
       if (this.transition) {
         const progress = Math.max(0, Math.min(1, (now - this.transition.start) / this.transition.duration));

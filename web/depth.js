@@ -27,7 +27,7 @@
     const canvas = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE });
     const context = canvas.getContext('2d', { willReadFrequently: true });
     const pixels = SIZE * SIZE, map = new Uint8Array(pixels);
-    let session = null, busy = false, failed = false, low = 0, high = 1, first = true;
+    let session = null, busy = false, failed = false, lastRun = 0, low = 0, high = 1, first = true;
 
     // Raw model output (relative depth, higher = nearer) for a picture, a video frame or a canvas.
     async function infer(video) {
@@ -78,8 +78,9 @@
       },
       // Call every frame the depth is needed; frames arriving during a run are skipped.
       feed(video) {
-        if (busy || failed) return;
-        busy = true;
+        // At most three maps a second: the picture work before every run costs the page more than a fresher map gains.
+        if (busy || failed || performance.now() - lastRun < 330) return;
+        busy = true; lastRun = performance.now();
         run(video).catch(error => { failed = true; console.warn('Depth is off (run "make depth"?):', error); }).finally(() => { busy = false; });
       }
     };
