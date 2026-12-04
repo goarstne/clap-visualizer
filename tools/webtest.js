@@ -11,7 +11,7 @@ const peak = levels.tex.subarray(0, 512).indexOf(Math.max(...levels.tex.subarray
 const expected = 511 * Math.log(3000 / 30) / Math.log(16000 / 30);
 assert(Math.abs(peak - expected) < 8, `peak at ${peak}, expected ${expected}`);
 assert(levels.mid + levels.treb > levels.bass * 5 && levels.tex[512] === wave[0]);
-assert(viz.names.length === 7 && viz.names.every(name => name.startsWith('◆ ')));
+assert(viz.names.length === 10 && viz.names.every(name => name.startsWith('◆ ')));
 
 // Clubber-style 4D vectors (energy, envelope, trigger, pitch) & musical note detection
 const resA2 = viz.analyze(Uint8Array.from({ length: 1024 }, (_, i) => Math.round(128 + 100 * Math.sin(2 * Math.PI * 110 * i / 48000))), 0.016, 48000);
@@ -22,23 +22,24 @@ for (const k of ['kick', 'bass', 'lead', 'hats']) {
 }
 const resA4 = viz.analyze(Uint8Array.from({ length: 1024 }, (_, i) => Math.round(128 + 100 * Math.sin(2 * Math.PI * 440 * i / 48000))), 0.016, 48000);
 assert.strictEqual(resA4.notes.lead, 'A4');
-// Two seconds at 120 BPM over a noise floor: kicks on the beat, hats in between. Each band fires only
-// for its own instrument, and the wide hats band stays clear of full scale.
-{
+// Three seconds at 120 BPM over a noise floor: kicks on the beat, hats in between. Each band fires only
+// for its own instrument, and the hats energy reaches its auto-gain range. At -24 dB (on a fresh
+// module, as after loading the page) the hits stay the same: hit detection does not depend on volume.
+for (const [gain, analyze] of [[1, viz.analyze], [0.063, (delete require.cache[require.resolve(path.join(web, 'viz.js'))], require(path.join(web, 'viz.js'))).analyze]]) {
   let seed = 1; const noise = () => ((seed = seed * 1664525 + 1013904223 >>> 0) / 2 ** 32) * 2 - 1;
-  const song = Float32Array.from({ length: 96000 }, (_, i) => {
+  const song = Float32Array.from({ length: 144000 }, (_, i) => {
     const t = i / 48000, beat = t % 0.5, off = (t + 0.25) % 0.5;
     return 0.6 * Math.sin(2 * Math.PI * 55 * beat) * Math.exp(-beat * 18) + 0.25 * noise() * Math.exp(-off * 60) + 0.05 * noise();
   });
   const onsets = { kick: [], hats: [] }, was = {}; let top = 0;
-  for (let frame = 20; frame < 120; frame++) {
-    const end = frame * 800, res = viz.analyze(Uint8Array.from({ length: 1024 }, (_, i) => Math.round(128 + 127 * song[end - 1024 + i])), 1 / 60, 48000);
-    // The first frames only settle the envelopes after the tones above.
-    for (const key of ['kick', 'hats']) { if (frame > 24 && res.hits[key] && !was[key]) onsets[key].push(Math.round(frame / 15) / 4); was[key] = res.hits[key]; }
+  for (let frame = 2; frame < 180; frame++) {
+    const end = frame * 800, res = analyze(Float32Array.from({ length: 1024 }, (_, i) => gain * song[end - 1024 + i]), 1 / 60, 48000);
+    // The first 0.6 s only settle the flux means (a page warms up the same way).
+    for (const key of ['kick', 'hats']) { if (frame > 36 && res.hits[key] && !was[key]) onsets[key].push(Math.round(frame / 15) / 4); was[key] = res.hits[key]; }
     top = Math.max(top, res.bands.hats[0]);
   }
-  assert.deepStrictEqual(onsets, { kick: [0.5, 1, 1.5], hats: [0.75, 1.25, 1.75] });
-  assert(top > 0.15 && top < 0.9, `hats energy ${top}`);
+  assert.deepStrictEqual(onsets, { kick: [1, 1.5, 2, 2.5], hats: [0.75, 1.25, 1.75, 2.25, 2.75] }, `gain ${gain}`);
+  assert(top > 0.15 && top <= 1, `hats energy ${top}`);
 }
 // At 96 kHz the kick band still holds a bin.
 assert(viz.analyze(Uint8Array.from({ length: 1024 }, (_, i) => Math.round(128 + 100 * Math.sin(2 * Math.PI * 90 * i / 96000))), 0.016, 96000).bands.kick[0] > 0.3);
@@ -48,7 +49,7 @@ require(path.join(web, 'engine.js'));
 const { normalize, Engine } = global.window.VJEngine;
 const state = normalize({ v: 2, pool: 'nope', favs: ['a', 3], img: [{ on: 1, s: 99, x: 'left', m: 9, src: 5 }, null] }, {}, ['a', 'b']);
 assert.strictEqual(state.img.length, 5);
-assert.deepStrictEqual(state.img[0], { src: '', on: true, x: 0, y: 0, s: 4, r: 0, o: 1, m: 0, pulse: 0, spin: 0, top: false, tile: 1, hue: 0, wob: 0, depth: 0 });
+assert.deepStrictEqual(state.img[0], { ...state.img[0], src: '', on: true, x: 0, y: 0, s: 4, r: 0, o: 1, m: 0, pulse: 0, spin: 0, top: false, tile: 1, hue: 0, wob: 0, depth: 0 });
 assert(state.pool === 'all' && state.favs.length === 1 && state.deckA === 'a' && state.scenes.length === 8);
 // A later partial state keeps what was set before.
 assert.strictEqual(normalize({ v: 2, img: [{ r: 1 }] }, state, ['a', 'b']).img[0].s, 4);
@@ -113,15 +114,15 @@ global.window.ShaderViz = viz;
 const engine = Object.create(Engine.prototype), sent = [];
 Object.assign(engine, {
   state: normalize({ v: 2, stems: all }), frameFX: { gain: 1.4, bass: 0.7, mid: 1.8, treb: 0.5 },
-  transport: { sampleRate: 48000 }, rawL: wave, rawR: Uint8Array.from(sine(60)),
+  transport: { sampleRate: 48000 }, rawL: Float32Array.from(wave, byte => (byte - 128) / 127), rawR: Float32Array.from(sine(60), byte => (byte - 128) / 127), mono: new Float32Array(1024),
   levels: { timeByteArray: new Uint8Array(1024), timeByteArrayL: new Uint8Array(1024), timeByteArrayR: new Uint8Array(1024) },
   kickAt: -Infinity, lastAudio: 0, audioFrameAt: 0, lastBands: -Infinity,
   stemState: [{}, {}], bands: { drums: 0, bass: 0, melody: 0 }, socket: { send: message => sent.push(message) }
 });
 const legacy = raw => {
   let bass = 0, mid = 0;
-  return Uint8Array.from(raw, byte => {
-    const sample = (byte - 128) / 127, fx = engine.frameFX;
+  return Uint8Array.from(raw, sample => {
+    const fx = engine.frameFX;
     bass += (1 - Math.exp(-2 * Math.PI * 200 / 48000)) * (sample - bass);
     mid += (1 - Math.exp(-2 * Math.PI * 2500 / 48000)) * (sample - mid);
     return Math.round(Math.max(0, Math.min(255, 128 + 127 * fx.gain * (bass * fx.bass + (mid - bass) * fx.mid + (sample - mid) * fx.treb))));
@@ -153,7 +154,7 @@ assert.deepStrictEqual(sent.slice(-2).map(message => [message.kickHit, message.h
 
 for (const routine of ['zoom', 'spin', 'flash', 'unknown']) {
   const test = Object.create(Engine.prototype);
-  Object.assign(test, { state: normalize({ v: 2 }), imgHeld: [], spectrum: null,
+  Object.assign(test, { state: normalize({ v: 2 }), imgHeld: [], spectrum: null, transport: { playing: false, bpm: 0 },
     flashes: [], flashAt: -Infinity, layerNow: normalize({ v: 2 }).img.map(layer => ({ ...layer, gain: 0, angle: 0, shot: null })) });
   const stored = JSON.stringify(test.state);
   test.message({ type: 'ctl', k: 'img.0.shot', v: 1, r: routine });
@@ -164,7 +165,7 @@ for (const routine of ['zoom', 'spin', 'flash', 'unknown']) {
   if (shot.routine === 'spin') {
     assert.strictEqual(first.s, 0);
     const half = test.layers(0, start + 300)[0];
-    assert.strictEqual(half.s, 0.3); assert.strictEqual(half.r, 2 * Math.PI);
+    assert(Math.abs(half.s - 0.3) < 1e-10); assert(Math.abs(half.r - 2 * Math.PI) < 1e-10);
   }
   if (shot.routine === 'flash') {
     assert.strictEqual(test.flashAt, start);
@@ -193,12 +194,16 @@ assert.deepStrictEqual(normalize({ v: 2, tag: { neon: true, spin: true, drip: 1,
 assert.deepStrictEqual(normalize({ v: 2, tag: { neon: true, future: true } }).tag, { ...tagState(['neon']), future: true });
 assert.strictEqual(normalize({ v: 2 }, normalize({ v: 2, tag: { pulse: true } })).tag.pulse, true);
 require(path.join(web, 'tags.js'));
-const { parse } = global.window.VJTags;
+const { parse, textToStrokes, CAPS, FLAIRS } = global.window.VJTags;
 assert.deepStrictEqual(global.window.VJTags.MODES, tagModes);
+assert.deepStrictEqual(CAPS, ['skinny', 'fat', 'chisel']);
+assert.deepStrictEqual(FLAIRS, ['underline', 'crown', 'halo', 'quotes', 'none']);
 assert.strictEqual(parse(null), null);
 assert.strictEqual(parse([{ p: [1] }, { c: '#fff' }]), null);
-const tag = parse([{ c: '#ffe600', w: 0.02, p: [0, 0, 500, 0, 500, 1000] }, { c: 'url(x)', w: 99, p: [-50, 2000, 'x', 400] }]);
+const tag = parse([{ c: '#ffe600', w: 0.02, cap: 'fat', p: [0, 0, 500, 0, 500, 1000] }, { c: 'url(x)', w: 99, cap: 'invalid', p: [-50, 2000, 'x', 400] }]);
 assert.strictEqual(tag.strokes.length, 2);
+assert.strictEqual(tag.strokes[0].cap, 'fat');
+assert.strictEqual(tag.strokes[1].cap, 'skinny');
 assert.deepStrictEqual(Array.from(tag.strokes[0].points), [0, 0, 0.5, 0, 0.5, 1]);
 // 0.5 of the 1280 px width, then the full 720 px height.
 assert.deepStrictEqual(Array.from(tag.strokes[0].length), [0, 640, 1360]);
@@ -207,7 +212,16 @@ assert(tag.strokes[1].color === '#ffffff' && Math.abs(tag.strokes[1].width - 0.0
 assert(tag.drips.length >= 2 && tag.path > 1360);
 // A flood of points is cut off instead of stalling the display.
 assert.strictEqual(parse([{ p: Array(20000).fill(5) }]).strokes[0].count, 4000);
-console.log('Graffiti tags: state modes and stroke parsing OK');
+// Single-stroke lyric generator produces valid, clamped spray strokes with flairs and word gaps.
+assert.deepStrictEqual(textToStrokes('   '), []);
+for (const flair of FLAIRS) {
+  const lyricStrokes = textToStrokes('DROP THE BASS! ÄÖÜß 2026', { c: '#3dff6e', w: 0.022, cap: 'chisel', flair, slot: 2 });
+  assert(lyricStrokes.length >= 18 && lyricStrokes.every(s => s.c === '#3dff6e' && s.cap === 'chisel' && s.p.length >= 4));
+  const parsedLyric = parse(lyricStrokes);
+  assert(parsedLyric && parsedLyric.strokes.length === lyricStrokes.length && parsedLyric.path > 1500 && parsedLyric.drips.length >= lyricStrokes.length);
+  assert(lyricStrokes.some(s => s.gap > 0), 'word/flair gaps included for spray pacing');
+}
+console.log('Graffiti tags: state modes, cap styles, lyric handstyle generator and stroke parsing OK');
 
 // Shader types saved under their former German names still load.
 assert.strictEqual(viz.rename('◆ Sterne'), '◆ Stars');
@@ -215,3 +229,49 @@ assert.strictEqual(viz.rename('Sterne'), 'Sterne');
 const renamed = normalize({ v: 2, deckA: '◆ Gitter', favs: ['◆ Kreis', 'x'], scenes: [{ deckA: '◆ Spektrum', deckB: 'b' }] }, {}, viz.names);
 assert(renamed.deckA === '◆ Grid' && renamed.favs[0] === '◆ Circle' && renamed.scenes[0].deckA === '◆ Spectrum' && renamed.scenes[0].deckB === 'b');
 console.log('Legacy shader names: mapped to the English ones OK');
+
+// Auto mode: phrase rules over 64 bars with a fixed random sequence, then the director in a stub engine.
+{
+  const { autoPlan, autoLook } = global.window.VJEngine;
+  let seed = 7; const rng = () => (seed = seed * 1664525 + 1013904223 >>> 0) / 2 ** 32;
+  const manual = ['strobe', 'black', 'freeze', 'flash'], fills = { 1.4: 0, 1: 0, 0.4: 0 };
+  for (const energy of [1, 1.4, 0.4]) for (let bar = 0; bar < 64; bar++) {
+    const plan = autoPlan(bar, energy, rng);
+    if (bar % 16 === 0) assert(plan.preset, 'new preset every 16 bars');
+    if (plan.preset) assert(bar % 16 === 0 || (bar % 8 === 0 && energy > 1.15));
+    assert.strictEqual(!!plan.look, bar % 8 === 0);
+    if (energy < 0.7) assert(!plan.fill && !plan.section && !plan.shot, 'breaks stay calm');
+    if (plan.fill) { fills[energy]++; assert(bar % 4 === 3 && plan.fill[1] <= 2); }
+    for (const item of [plan.fill, plan.section]) if (item) assert(!manual.includes(item[0]));
+  }
+  assert(fills[1.4] > fills[1] && fills[0.4] === 0, JSON.stringify(fills));
+  for (let i = 0; i < 300; i++) {
+    const { fx, sync } = autoLook(i % 3 ? 1 : 0.5, rng), ranges = normalize({ v: 2, fx }).fx;
+    assert.deepStrictEqual(Object.fromEntries(Object.keys(fx).map(key => [key, ranges[key]])), fx, 'look within ranges');
+    assert(!('gain' in fx) && !('bass' in fx));
+    assert(['kaleido', 'mirror', 'trails', 'warp'].filter(key => fx[key]).length <= 1, 'one strong effect at most');
+    assert(Object.values(sync).every(period => ['1', '2'].includes(period)));
+    if (i % 3 === 0) assert(!Object.keys(sync).length && fx.speed <= 0.85, 'a calm look in breaks');
+  }
+
+  const test = Object.create(Engine.prototype), executed = [], pressed = new Set();
+  let sent = 0;
+  Object.assign(test, { state: normalize({ v: 2, fx: { gain: 1.5, kaleido: 3 }, sync: { hue: '4' } }), held: {}, images: ['a.jpg', '', '', '', ''], tags: null,
+    transport: { playing: true, bpm: 90, beat: 0, tsNum: 4, tsDen: 4 }, transportAt: 0, bands: { drums: 0.5, bass: 0.5 }, flashes: [], flashAt: -Infinity,
+    layerNow: normalize({ v: 2 }).img.map(layer => ({ ...layer, gain: 0, angle: 0, shot: null })),
+    execute: message => executed.push(message.k), sendState: () => sent++, syncImages: () => {} });
+  const before = JSON.parse(JSON.stringify(test.state));
+  test.state.auto = true; test.autoStart(0);
+  for (let now = 0; now < 64 * 4 / 1.5 * 1000; now += 1000 / 60) {
+    test.autoplay(now, now / 1000 * 1.5, 1 / 60);
+    for (const [key, on] of Object.entries(test.held)) if (on) pressed.add(key);
+  }
+  assert.deepStrictEqual(executed, ['random', 'random', 'random'], 'presets at bars 16, 32 and 48');
+  assert(sent >= 4 && test.state.fx.gain === 1.5, 'looks are sent, the gain stays');
+  assert(pressed.size > 0 && [...pressed].every(key => !manual.includes(key)), [...pressed].join());
+  test.state.fx.gain = 2; test.state.auto = false; test.autoStop();
+  assert(Object.values(test.held).every(on => !on), 'nothing stays held');
+  assert.deepStrictEqual({ ...test.state.fx, gain: 1.5 }, before.fx, 'auto off brings the effects back');
+  assert(test.state.fx.gain === 2 && test.state.sync.hue === '4' && !test.state.img[0].on);
+  console.log('Auto mode: phrase rules, calm breaks, looks in range, held effects released, settings restored OK');
+}

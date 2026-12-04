@@ -1,4 +1,5 @@
 #include <clap/clap.h>
+#include <ableton/Link.hpp>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -250,7 +251,7 @@ struct Plugin {
     struct Stereo { float l,r; } ring[RingSize]{};
     alignas(64) std::atomic<uint64_t> write{0};
     alignas(64) std::atomic<uint64_t> read{0};
-    std::atomic<double> bpm{0}, beat{0}, sampleRate{48000};
+    std::atomic<double> bpm{0}, beat{0}, seconds{0}, sampleRate{48000};
     std::atomic<uint32_t> signature{(4u<<16)|4}, sequence{0};
     std::atomic<bool> playing{false}, stop{false}, dirty{false}, guiStop{false};
     std::atomic<int> listenPort{0}; // 0 not started, <0 bind failed, else bound port
@@ -506,9 +507,17 @@ struct Plugin {
         }
         if (decoded=="/") decoded="/index.html";
         char resolved[4096];
-        if (webRoot.empty() || !realpath((webRoot+decoded).c_str(),resolved)) { response(c,"404 Not Found","not found"); return; }
-        std::string full=resolved;
-        if (full.compare(0,webRoot.size()+1,webRoot+"/")!=0) { response(c,"403 Forbidden","forbidden path"); return; }
+        // Song mode: the prepared song (tools/songprep.py) the live host plays; a fixed path, not from the request.
+        const char *song=std::getenv("VSTVIS_SONG");
+        std::string full;
+        if (decoded=="/song.json") {
+            if (!song || !*song) { response(c,"404 Not Found","no song"); return; }
+            full=song;
+        } else {
+            if (webRoot.empty() || !realpath((webRoot+decoded).c_str(),resolved)) { response(c,"404 Not Found","not found"); return; }
+            full=resolved;
+            if (full.compare(0,webRoot.size()+1,webRoot+"/")!=0) { response(c,"403 Forbidden","forbidden path"); return; }
+        }
         c.file=open(full.c_str(),O_RDONLY|O_CLOEXEC|O_NONBLOCK);
         struct stat st{};
         if (c.file<0 || fstat(c.file,&st)!=0 || !S_ISREG(st.st_mode)) {
@@ -573,7 +582,12 @@ struct Plugin {
         std::string pcm;
         double squaresL=0,squaresR=0,peak=0; uint64_t count=0;
         auto nextAudio=Clock::now(), nextTransport=nextAudio;
+        // Ableton Link (djay, Traktor, Live …) takes over the beat while the host does not play.
+        // It is off until the remote switches it on: Link lets the older session win, so an
+        // always-on plugin would pull a DJ app that joins later to its own 120 BPM.
+        uint64_t linkVersion=~uint64_t(0); bool wantLink=false;
         try {
+            ableton::Link link(120);
             while (!stop.load()) {
                 uint64_t r=read.load(std::memory_order_relaxed), w=write.load(std::memory_order_acquire);
                 bool listeners=false;
@@ -594,19 +608,27 @@ struct Plugin {
                     for (Client &c:clients) if (c.ws && c.listen && c.output.size()-c.sent<PcmBacklog) queue(c,bytes);
                     pcm.clear();
                 }
-                double tempo,position; bool play; uint32_t sig,seq;
-                do { seq=sequence.load(std::memory_order_acquire); tempo=bpm.load(); position=beat.load(); play=playing.load(); sig=signature.load(); } while ((seq&1) || seq!=sequence.load(std::memory_order_acquire));
+                double tempo,position,time; bool play; uint32_t sig,seq;
+                do { seq=sequence.load(std::memory_order_acquire); tempo=bpm.load(); position=beat.load(); time=seconds.load(); play=playing.load(); sig=signature.load(); } while ((seq&1) || seq!=sequence.load(std::memory_order_acquire));
+                if (link.isEnabled()!=wantLink) link.enable(wantLink);
+                int peers=wantLink ? int(link.numPeers()) : -1;
+                if (peers>0 && !play) {
+                    // Quantum 4: bar one of the display falls on the downbeat of the DJ app.
+                    auto session=link.captureAppSessionState();
+                    tempo=session.tempo(); position=session.beatAtTime(link.clock().micros(),4); play=true; sig=(4u<<16)|4;
+                }
                 auto now=Clock::now();
                 if (now>=nextAudio) {
                     nextAudio=now+std::chrono::microseconds(16667);
-                    std::string payload(16+2*Samples,'\0'); payload[0]=1; payload[1]=play;
+                    // 16-bit samples: at 8 bits a quiet mix drowns in rounding noise that reads as hats.
+                    std::string payload(16+4*Samples,'\0'); payload[0]=3; payload[1]=play;
                     payload[2]=Samples&255; payload[3]=Samples>>8;
                     float f=tempo; uint32_t fb; uint64_t db; std::memcpy(&fb,&f,4); std::memcpy(&db,&position,8);
                     for (int i=0;i<4;++i) payload[4+i]=char(fb>>(8*i));
                     for (int i=0;i<8;++i) payload[8+i]=char(db>>(8*i));
                     for (size_t i=0;i<Samples;++i) { Stereo s=recent[(cursor+i)%Samples];
-                        auto quant=[](float x)->char { if (!std::isfinite(x)) x=0; return char(uint8_t(128+std::clamp(x,-1.f,1.f)*127)); };
-                        payload[16+i]=quant(s.l); payload[16+Samples+i]=quant(s.r);
+                        auto put=[&](size_t at,float x) { if (!std::isfinite(x)) x=0; int16_t n=int16_t(std::lround(std::clamp(x,-1.f,1.f)*32767)); payload[at]=char(n); payload[at+1]=char(n>>8); };
+                        put(16+2*i,s.l); put(16+2*(Samples+i),s.r);
                     }
                     std::string bytes=frame(2,payload);
                     for (Client &c:clients) if (c.ws && c.display) queue(c,bytes,true);
@@ -615,15 +637,17 @@ struct Plugin {
                     nextTransport=now+std::chrono::milliseconds(50);
                     double rms=count ? std::sqrt(std::max(squaresL,squaresR)/count) : 0;
                     std::string json="{\"type\":\"transport\",\"bpm\":"+number(tempo)+
-                        ",\"playing\":"+(play?"true":"false")+",\"beat\":"+number(position)+
+                        ",\"playing\":"+(play?"true":"false")+",\"beat\":"+number(position)+",\"seconds\":"+number(time)+
                         ",\"tsNum\":"+std::to_string(sig>>16)+",\"tsDen\":"+std::to_string(sig&65535)+
                         ",\"rms\":"+number(std::min(1.0,rms))+",\"peak\":"+number(std::min(1.0,peak))+
-                        ",\"sampleRate\":"+number(sampleRate.load())+"}";
+                        ",\"sampleRate\":"+number(sampleRate.load())+",\"link\":"+std::to_string(peers)+"}";
                     for (Client &c:clients) if (c.ws) queue(c,frame(1,json));
                     squaresL=squaresR=peak=0; count=0;
                 }
                 { std::lock_guard<std::mutex> guard(stateMutex);
                     if (seenVersion!=stateVersion) { seenVersion=stateVersion; if (!state.empty()) for (Client &c:clients) if (c.ws) queue(c,frame(1,state)); }
+                    // The pages write the state with JSON.stringify, so the key has no spaces.
+                    if (linkVersion!=stateVersion) { linkVersion=stateVersion; wantLink=state.find("\"link\":true")!=std::string::npos; }
                 }
                 std::vector<pollfd> fds{{listener,POLLIN,0}};
                 for (Client &c:clients) fds.push_back({c.fd,short((!c.closing?POLLIN:0)|((c.sent<c.output.size() || c.file>=0)?POLLOUT:0)),0});
@@ -698,6 +722,7 @@ void transport(Plugin &s,const clap_event_transport_t *t) {
     s.sequence.fetch_add(1,std::memory_order_acq_rel);
     s.bpm=t && (t->flags&CLAP_TRANSPORT_HAS_TEMPO) && std::isfinite(t->tempo) ? t->tempo : 0;
     s.beat=t && (t->flags&CLAP_TRANSPORT_HAS_BEATS_TIMELINE) ? double(t->song_pos_beats)/CLAP_BEATTIME_FACTOR : 0;
+    s.seconds=t && (t->flags&CLAP_TRANSPORT_HAS_SECONDS_TIMELINE) ? double(t->song_pos_seconds)/CLAP_SECTIME_FACTOR : 0;
     s.playing=t && (t->flags&CLAP_TRANSPORT_IS_PLAYING);
     s.signature=t && (t->flags&CLAP_TRANSPORT_HAS_TIME_SIGNATURE) ? (uint32_t(t->tsig_num)<<16)|t->tsig_denom : (4u<<16)|4;
     s.sequence.fetch_add(1,std::memory_order_release);
@@ -750,6 +775,12 @@ const clap_plugin_state_t stateExtension={
                 if (state.size()+n>Limit) return false;
                 state.append(buffer,n); }
             if (!utf8(state)) return false;
+            // Link starts off in a DAW project: switched on before the DJ app, it would hand the DJ app
+            // its own tempo. The live host (VSTVIS_LINK=1) is started for Link, so there it starts on.
+            bool live=std::getenv("VSTVIS_LINK"); const char *link=live ? "\"link\":true" : "\"link\":false";
+            size_t at=state.find("\"link\":"), length=at==std::string::npos ? 0 : !state.compare(at,11,"\"link\":true") ? 11 : !state.compare(at,12,"\"link\":false") ? 12 : 0;
+            if (length) state.replace(at,length,link);
+            else if (live && at==std::string::npos && state.size()>1 && state[0]=='{') state.insert(1,std::string(link)+",");
             auto &s=self(p); std::lock_guard<std::mutex> guard(s.stateMutex); s.state=std::move(state); ++s.stateVersion; return true;
         } catch (...) {return false;}
     }

@@ -10,7 +10,7 @@ Send full state; last writer wins. Unknown fields survive normalization; missing
 {"type":"state","v":2,"deckA":"<preset>","deckB":"<preset>","xfade":0,"blend":2,"quant":"bar","autoBars":8,"random":true,"locked":false,"fx":{},"sync":{},"scenes":[null,null,null,null,null,null,null,null],"pool":"all","favs":[],"img":[],"stems":{"drums":true,"bass":true,"melody":true,"hats":true},"tag":{"pulse":false,"drip":false,"neon":false,"glitch":false,"rainbow":false,"zoom":false,"spin":false,"drift":false,"wave":false,"trail":false,"add":false,"diff":false,"melt":false}}
 ```
 
-`xfade` ranges from 0 (A) to 1 (B). `blend` is transition time in seconds (0..10). `autoBars` is 0 (off) or 4/8/16/32; automatic changes load the less visible deck and swap. `locked` prevents auto changes. `pool` is `all`, `milk`, `viz` or `favs`; an empty pool falls back to all. `favs` holds up to 200 names. Eight scenes contain null or `{deckA,deckB,xfade,fx,sync,img}`; images are optional, stems are excluded.
+`auto` (boolean) hands effects, presets, images and graffiti looks to the display's hip-hop director (`autoPlan`/`autoLook` in `web/engine.js`); each display keeps the settings from before and restores them when it is switched off, so run it with one display. `link` (boolean, absent = off) lets an Ableton Link session drive the transport while the host is stopped; the plugin clears it when it loads a saved project. `xfade` ranges from 0 (A) to 1 (B). `blend` is transition time in seconds (0..10). `autoBars` is 0 (off) or 4/8/16/32; automatic changes load the less visible deck and swap. `locked` prevents auto changes. `pool` is `all`, `milk`, `viz` or `favs`; an empty pool falls back to all. `favs` holds up to 200 names. Eight scenes contain null or `{deckA,deckB,xfade,fx,sync,img}`; images are optional, stems are excluded.
 
 | Effect key | Range | Default |
 |---|---|---|
@@ -56,8 +56,28 @@ Momentary keys use 1 on press, 0 on release:
 | `m.rgb`, `m.trails` | RGB split 1, trails 0.9 |
 | `m.hue`, `m.mono` | Hue cycle once per second, saturation zero |
 | `m.shake`, `m.turbo` | Random displacement each frame, time scale 3 |
+| `m.glitch` | Rows and blocks of the picture jump sideways, RGB split at least 0.5; new pattern every half beat |
+| `m.stutter` | The last frame is repeated, a new one passes on every sixteenth |
+| `m.tunnel` | Each frame is mixed with the shrunken last frame (uses the trails buffers) |
+| `m.edges` | Only outlines remain, in the local colour on black |
+| `m.pixel` | Mosaic: 12 rows of blocks on the beat, getting finer (up to 56) until the next one |
+| `m.vortex` | Twist around the centre, 1 to 4.2 radians, breathing |
+| `m.thermal` | Brightness mapped to a heat palette |
+| `m.shock` | One ring per beat runs from the centre outwards and bends the picture |
 
 Displays clear momentary states on disconnect. The remote releases on pointer cancellation, blur and visibility changes.
+
+## Pages of the remote
+
+`remote.html` has three more views next to Canvas and Perform, one at a time: `📷` (`#pg-cam`), `🚀` (`#pg-fractal`) and `🎧` (`#pg-dj`). They only show and set what the small controls already do: the camera page edits `mosh`, `vhs`, `glitch` and `depth` of the image slot that shows the camera (`camSlot()`), starts and stops the device camera and sends the moment `m.cmosh` (held on the big pad or kept on) and `trig iframe`; the fractal page sets `flight`, `flightSpeed`, `quant`, sends `trig respawn` and `trig show` for the three fractals; the DJ page shows the last `djay` message of `tools/djay-bridge.js`, sets `auto`, `lyrics`, `lyricTags`, `lyricOffset` and sends `{"type":"overlay","show":true|false}` to `overlay.html` (title up for 10 s, or away). A `lyrics` message from the bridge also fills the spray queue of the graffiti wall.
+
+## Camera mosh
+
+The three faders above work on the camera picture of every camera slot (the largest value counts) and need WebGL2 float targets for the mosh (without them VHS and glitch still work). The moment `m.cmosh` (pad **CAM MOSH**) moshes while held, whatever the fader says: no refresh, bigger vectors. The trigger `{"type":"trig","k":"iframe","q":"off"}` (pad **I-FRAME**, pending key `iframe`) brings the live frame back everywhere at once; a new Auto look sends it too. One run per camera frame (`requestVideoFrameCallback`), so a 30 fps camera under a 60 fps page does not show a frame twice.
+
+## Fractal flight
+
+`flight` (boolean, default off) switches the autopilot of `web/flight.js` on for the raymarched fractals; `flightSpeed` is 0.25, 0.5, 1, 1.5, 2 or 3. With Auto and a song (prepared or live from djay) the song part scales the pace: calm in breaks, faster in the chorus. The trigger `{"type":"trig","k":"respawn","q":"bar"}` starts a new flight (quantized like the others; pending key `respawn`). The camera dives to a point on the surface at a speed proportional to the distance from it, so it never touches a wall; the kick pushes it forward and widens the picture, the pitch of the lead rolls it. Mandelbulb and Mandelbox fade out and start again when float32 runs out (about once a minute at speed 1); Menger is self-similar and scales the scene by 3 about a corner, so it never ends. The shader reads `uFlight` (x extra iterations, y on, z fade), `uCamPos`, `uCamFwd`, `uCamUp`. The distance estimators in `flight.js` copy the GLSL ones and must stay in step.
 
 ## Quantized triggers and feedback
 
@@ -94,12 +114,13 @@ A page left open across an update keeps running old code and would overwrite the
 The remote's canvas switch replaces the dashboard with a 16:9 wall. Strokes are drawn with the finger; the finish button sends the tag and clears the wall for the next one.
 
 ```json
-{"type":"tag","strokes":[{"c":"#ffe600","w":0.018,"p":[200,700,300,250,400,700]}]}
+{"type":"tag","strokes":[{"c":"#ffe600","w":0.018,"cap":"fat","p":[200,700,300,250,400,700]}]}
+{"type":"tag","live":1,"strokes":[{"c":"#3dff6e","w":0.018,"cap":"chisel","p":[120,500,220,480]}]}
 {"type":"trig","k":"tag","fx":"burst","q":"bar"}
 {"type":"tags","n":2}
 ```
 
-`tag` is transient and not stored. `c` is `#rrggbb`, `w` the line width relative to the picture height (0.003..0.08), `p` a flat list of x,y pairs in 0..1000 with the origin at the top left. The remote keeps a tag under 4000 points and thins it out to stay below 60 kB; displays clamp everything and keep the six newest tags. Displays answer every change with `tags` (number on the wall).
+`tag` is transient and not stored. `c` is `#rrggbb`, `w` the line width relative to the picture height (0.003..0.08), `cap` the optional spray nozzle style (`skinny`, `fat`, `chisel`), `p` a flat list of x,y pairs in 0..1000 with the origin at the top left. When `live` (an id) is present, the display updates that tag in-place while the finger draws (or removes it when `strokes` is empty). `VJTags.textToStrokes(text, opts)` converts lyric lines into single-stroke street-handstyle tags with optional flairs (`underline`, `crown`, `halo`, `quotes`, `none`). The remote keeps a tag under 4000 points and thins it out to stay below 60 kB; displays clamp everything and keep the six newest tags. Displays answer every change with `tags` (number on the wall).
 
 Sixteen buttons sit above the wall in two rows. `write` replays the strokes over 1.4 s, `burst` scatters the points and reassembles them (0.9 s) and `wipe` fades all tags out (0.6 s) — these are quantized triggers with pending keys `tag<fx>`. Everything else is a boolean in `state.tag`; scenes do not include them.
 
@@ -144,6 +165,9 @@ A remote announces its camera with `on` (false when it stops; displays then drop
 | `pulse`, `spin` | 0..1, -2..2 | 0, 0 | Bass scale, rotation (1 = half turn/second) |
 | `tile`, `hue`, `wob` | 1..6, 0..360, 0..1 | 1, 0, 0 | n×n tiles, hue, distortion |
 | `depth` | 0..1 | 0 | Camera slots only: depth cut, far parts turn transparent (0 = off) |
+| `mosh` | 0..1 | 0 | Camera slots only: datamosh (`web/camfx.js`). Block matching on a 1/8 luma copy, 16 px macroblocks; the last output is smeared along each block's vector. Higher = longer lasting (less refresh and bleed) and bigger vectors |
+| `vhs` | 0..1 | 0 | Camera slots only: tape look: wobble, tracking band, chroma smeared to the right, grain, dropouts, head-switching noise |
+| `glitch` | 0..1 | 0 | Camera slots only: shifted rows and blocks, split colours; the kick makes it stronger, the bass splits the colours |
 | `top` | Boolean | false | Render above effects |
 
 Landscape has four independently scrolling columns: decks/browser; performance/shots; image stage; scenes/effects. Portrait uses two columns and page scrolling. Four effect XY pads store assignments/spring mode in `vstvis_pads`; two image pads affect the selected image. Stage assumes 16:9; other ratios match relative positions, not exact pixels.
@@ -161,12 +185,13 @@ fx.setImage(i, image); // null clears layer
 fx.setDepth(map, size); // camera depth map from depth.js: size×size bytes, 255 = nearest
 fx.destroy();
 const tags = VJTags.create();
-tags.add(strokes, now); tags.trigger('burst', now);
+const strokes = VJTags.textToStrokes('DROP THE BASS', { c: '#ffe600', w: 0.018, cap: 'fat', flair: 'underline', slot: 0 });
+tags.add(strokes, now, { live: 1, writeMs: 1000 }); tags.trigger('burst', now);
 if (tags.render(now, state.tag, pulse, clock)) params.tag = tags.canvas; // 1280×720, transparent; clock in beats
 params.tagBlend = 0; // 1 add, 2 difference, 3 melt
 ```
 
-`ShaderViz.names` contains seven `◆ ` presets: Spectrum, Oscilloscope, Circle, Tunnel, Plasma, Stars, Grid. German names from older projects are mapped on load. A 1024-sample FFT provides a 512×2 texture (log spectrum 30 Hz..16 kHz, waveform) alongside Clubber-style 4D modulation vectors `uKick`, `uBassBand`, `uLead`, `uHats` (`vec4 [energy, envelope, trigger, pitch]`, each the mean over the FFT bins of 25..150 Hz, 65..390 Hz, 370..1050 Hz and 830 Hz..16 kHz) for musical transient punches (`.z`) and harmonic pitch tracking (`.w`). Camera controls use zoom/rotation/warp/displacement. dt is already speed-scaled.
+`ShaderViz.names` contains ten `◆ ` presets: Spectrum, Oscilloscope, Circle, Tunnel, Plasma, Stars, Grid and the raymarched 3D fractals Mandelbulb, Mandelbox and Menger. German names from older projects are mapped on load. A 1024-sample FFT provides a 512×2 texture (log spectrum 30 Hz..16 kHz, waveform) alongside Clubber-style 4D modulation vectors `uKick`, `uBassBand`, `uLead`, `uHats` (`vec4 [energy, envelope, trigger, pitch]`, each the mean over the FFT bins of 25..120 Hz, 65..390 Hz, 370..1050 Hz and 830 Hz..16 kHz, energy scaled by an auto gain so it does not depend on volume) for musical transient punches (`.z`, spectral flux above its own recent mean) and harmonic pitch tracking (`.w`). Camera controls use zoom/rotation/warp/displacement. dt is already speed-scaled.
 
 PostFX params: `mix`, effect/color values, `invert`/`flash`/`black` (0..1), five `layers`, three touch points `{x,y,a}`, `time` seconds. Pipeline: touch distortion → mirror/kaleidoscope → A/B mix → normal images → graffiti tags (`tag`, a canvas with alpha, uploaded each frame while shown) → RGB split → color → trails → top images → touch light → flash → blackout. Defaults reproduce A; srcB may be null.
 

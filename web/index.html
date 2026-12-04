@@ -70,6 +70,18 @@
       opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
     }
     body.awake #sound, body.embedded #sound { opacity: 1; pointer-events: auto; }
+    /* Song mode: the lyrics run along at the bottom, the song part sits small in a corner. */
+    #lyrics {
+      position: fixed; left: 5vw; right: 5vw; bottom: 9vh; z-index: 900; text-align: center; pointer-events: none;
+      font-family: "Arial Black", "Helvetica Neue", Arial, sans-serif; color: #fff;
+      text-shadow: 0 0 0.35em rgba(0, 0, 0, 0.9), 0 0 1.2em rgba(56, 189, 248, 0.6);
+    }
+    #lyrics .now { font-size: clamp(1.6rem, 4.6vw, 5rem); font-weight: 900; line-height: 1.1; }
+    #lyrics .next { font-size: clamp(0.9rem, 2vw, 2rem); opacity: 0.55; margin-top: 0.4em; }
+    #part {
+      position: fixed; top: 1.5rem; left: 1.5rem; z-index: 900; pointer-events: none; color: rgba(255, 255, 255, 0.6);
+      font: 600 0.8rem system-ui, sans-serif; letter-spacing: 0.2em; text-transform: uppercase;
+    }
     #error-overlay {
       position: fixed;
       top: 0;
@@ -102,6 +114,8 @@
     <span id="status-text">Disconnected &middot; reconnecting...</span>
   </div>
 
+  <div id="lyrics" hidden><div class="now"></div><div class="next"></div></div>
+  <div id="part" hidden></div>
   <button id="sound" type="button">🔇 Sound off</button>
 
   <div id="error-overlay">
@@ -114,13 +128,19 @@
   <script src="vendor/butterchurnPresetsExtra.min.js"></script>
   <script src="ws.js"></script>
   <script src="postfx.js"></script>
+  <script src="flight.js"></script>
   <script src="viz.js"></script>
   <script src="tags.js"></script>
   <script src="cam.js"></script>
   <script src="depth.js"></script>
+  <script src="camfx.js"></script>
   <script src="engine.js"></script>
+  <script src="input.js"></script>
   <script>
     window.vj = VJEngine.start();
+    // Hosts without the plugin (tools/djay-bridge.js): analyse the sound of this input, e.g. ?input=BlackHole.
+    const input = new URLSearchParams(location.search).get('input');
+    if (vj && input !== null) VJInput.start(vj, input).catch(error => console.warn('input:', error.message));
     const sound = document.getElementById('sound'); let asleep;
     // Inside the start page (display + remote) the switch stays visible.
     if (parent !== window) document.body.classList.add('embedded');
