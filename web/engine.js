@@ -9,6 +9,8 @@
     bass: [0, 3, 1], mid: [0, 3, 1], treb: [0, 3, 1]
   };
   const MIN_SCALE = 0.2;
+  // ISF shaders measured above 16 ms at 1280x720 on an M2 Pro: playable by hand (the render scale copes), never picked by Random or Auto.
+  const HEAVY = /YONANZOOM|resourceheavy/;
   const periods = { '1/2': 0.5, '1': 1, '2': 2, '4': 4, '8': 8 };
   const moments = ['glitch', 'stutter', 'tunnel', 'edges', 'pixel', 'vortex', 'thermal', 'shock', 'flash', 'black', 'invert', 'freeze', 'kick', 'mirror', 'kaleido', 'strobe',
     'zoom', 'spin', 'rgb', 'trails', 'hue', 'mono', 'shake', 'turbo', 'cmosh'];
@@ -606,7 +608,7 @@
     build(stage, now, rng = Math.random) {
       const state = this.state, look = buildLook(stage, rng);
       Object.assign(state.fx, look.fx); state.sync = look.sync; this.target = { ...state.fx };
-      const viz = look.viz.filter(name => this.vizNames.includes(name));
+      const viz = look.viz.filter(name => this.vizNames.includes(name) && !HEAVY.test(name));
       if (viz.length && !state.locked) { state.blend = stage ? 2 : 1; this.show(pick(viz, rng), now); }
       this.sendState();
     }
@@ -793,7 +795,8 @@
       const names = this.pool(), visible = this.decks[this.mix < 0.5 ? 0 : 1].name;
       const index = names.indexOf(visible);
       if (kind === 'random' && names.length > 1) {
-        const others = names.filter(name => name !== visible);
+        const light = names.filter(name => name !== visible && !(HEAVY.test(name) && this.state.pool !== 'favs'));
+        const others = light.length ? light : names.filter(name => name !== visible);
         return others[Math.floor(Math.random() * others.length)];
       }
       return names[(index + (kind === 'prev' ? names.length - 1 : 1) + names.length) % names.length];

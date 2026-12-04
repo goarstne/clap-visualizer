@@ -285,6 +285,9 @@ console.log('Legacy shader names: mapped to the English ones OK');
   clock += 9000; run(16, 20); assert(speed.scale > 0.55 && resizes === 3 && speed.scaleUp, 'quiet spell: one step up');
   run(30); assert(speed.probeWait === 16000, 'a failed probe doubles the wait');
   Object.assign(speed, { fixedScale: true, scale: 1 }); run(80, 90); assert(speed.scale === 1, 'pinned scale stays');
+  const picker = Object.assign(Object.create(Engine.prototype), { state: { pool: 'viz' }, mix: 0, decks: [{ name: 'a' }, { name: 'b' }], pool: () => ['a', 'b', 'c', '◆ ISF · IM-Zozuar-YONANZOOM', '◆ ISF · IM-FractalMountain-resourceheavy'] });
+  for (let i = 0; i < 200; i++) assert(['b', 'c'].includes(picker.choose('random')), 'Random skips the heavy shaders');
+  picker.state.pool = 'favs'; assert(new Set(Array.from({ length: 300 }, () => picker.choose('random'))).has('◆ ISF · IM-Zozuar-YONANZOOM'), 'favourites stay as they are');
   console.log('Render scale: steps down on slow frames, probes up after a wait, backs off after a failed probe, pinned by ?scale OK');
 }
 

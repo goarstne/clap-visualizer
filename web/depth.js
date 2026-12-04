@@ -25,7 +25,7 @@
 
   function create(onDepth) {
     const canvas = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE });
-    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const context = canvas.getContext('2d');
     const pixels = SIZE * SIZE, map = new Uint8Array(pixels);
     let session = null, busy = false, failed = false, lastRun = 0, low = 0, high = 1, first = true;
 
