@@ -2,7 +2,7 @@
 
 # 🎛️ CLAP Visualizer
 
-### Your DAW or DJ app makes the music. Your browser makes the show. Your iPad takes control.
+### Any sound in. Live visuals out. Your iPad on the faders.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8.svg)](LICENSE)
 ![Plugin: CLAP](https://img.shields.io/badge/Plugin-CLAP-a855f7)
@@ -11,7 +11,7 @@
 ![WebGL2](https://img.shields.io/badge/WebGL2-Butterchurn%20%2B%20raymarching-ef4444)
 ![Ableton Link](https://img.shields.io/badge/Ableton-Link-111827)
 
-An audio-reactive **VJ studio in the browser**. A lightweight native CLAP effect streams audio and transport from REAPER (or any CLAP host) to a WebGL2 display, a **Node bridge** does the same for **djay Pro on the Mac**, and your **tablet becomes the control surface**: two-deck mixing, MilkDrop and raymarched fractals, graffiti tags, live camera with datamosh and VHS, an auto-director for hip-hop sets, and a Twitch overlay with track info and lyrics.
+**CLAP Visualizer is a live VJ studio that runs in the browser.** Feed it with *whatever makes your sound*: a DAW, a DJ app, a mixer or any audio input. It paints the music with MilkDrop presets and raymarched 3D fractals, tags the artist and track name onto the screen as graffiti, mixes in a glitched live camera, and lets an auto-director run the show while you stay in control from a tablet.
 
 [**▶ Watch the demo**](https://github.com/goarstne/clap-visualizer/releases/download/v1.1.0/clap-visualizer-demo.mp4) · [**🎨 Graffiti demo**](https://github.com/goarstne/clap-visualizer/releases/download/v1.1.0/clap-visualizer-tags-demo.mp4) · [**Releases**](https://github.com/goarstne/clap-visualizer/releases) · [**Control protocol**](docs/CONTROL.md) · [**djay OSC**](docs/DJAY_OSC.md)
 
@@ -19,7 +19,39 @@ An audio-reactive **VJ studio in the browser**. A lightweight native CLAP effect
 
 </div>
 
+## Pick your way in
+
+The visuals always run in a browser (WebGL2). What changes is how the sound and the tempo get there:
+
+| | **🎚 Plugin in a DAW** | **🎧 Live mode, no DAW** | **🍎 djay Pro on the Mac** | **🎤 Any audio input** |
+|---|---|---|---|---|
+| **For** | Producing, mixing, mastering sessions | DJ sets with a mixer or sound card | Streaming a djay Pro set to Twitch | Everything else: line in, loopback, microphone |
+| **Sound comes from** | The CLAP effect on a REAPER (or other CLAP host) track or master | PipeWire input, or what an output plays | A loopback device such as BlackHole | The browser's audio input (`?input=`) |
+| **Tempo and beat from** | Host transport | Ableton Link | djay Pro over OSC | Beat analysis in the browser |
+| **Track name, song part, stems** | no | no | **yes**, from djay's OSC | no |
+| **Runs on** | Linux (ARM64 tested) | Linux | macOS | any machine with Node 18+ and a browser |
+| **Start with** | `make install`, add the effect | `clapvisualizer` start window | `node tools/djay-bridge.js` | `node tools/djay-bridge.js`, open `/?input=1` |
+
+All four serve the **same display, controller and overlay pages** and speak the same WebSocket protocol, so everything below works in every mode. Details: [plugin setup](#setup-linux-arm64-reaper-and-omarchy), [live mode](#live-mode-without-reaper), [djay Pro and Twitch](#streaming-a-djay-pro-set-to-twitch-macos-obs), [Link](#ableton-link-djay-pro-traktor-live).
+
 ## Gallery
+
+### Artist and track, sprayed on the wall
+
+Load a track in djay Pro and its **artist and title are tagged onto the screen as animated graffiti**, written stroke by stroke in neon, with halo and underline flairs, mixed into the picture so it runs through mirror, kaleidoscope, colour and trails. It wipes itself after twelve seconds and never repeats for a track you already showed (reset button on the DJ page).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/shots/display-tag-track-1.jpg" alt="Kendrick Lamar, HUMBLE. tagged in neon on a plasma background"><br><sub><b>Kendrick Lamar · HUMBLE.</b> on a plasma shader</sub></td>
+<td width="50%"><img src="docs/shots/display-tag-track-2.jpg" alt="Dr. Dre, Still D.R.E. tagged in pink and cyan neon"><br><sub><b>Dr. Dre · Still D.R.E.</b> in pink and cyan neon</sub></td>
+</tr>
+</table>
+
+For the stream, **`overlay.html`** is a transparent 1920×1080 OBS browser source with a lower-third that slides in when a track starts:
+
+<img src="docs/shots/overlay-card.jpg" alt="OBS lower third with title, artist, BPM and song part" width="520">
+
+### Visuals
 
 <table>
 <tr>
@@ -27,11 +59,18 @@ An audio-reactive **VJ studio in the browser**. A lightweight native CLAP effect
 <td width="33%"><img src="docs/shots/display-menger.jpg" alt="Menger sponge"><br><sub><b>Menger sponge</b>: the camera dives in and never ends</sub></td>
 <td width="33%"><img src="docs/shots/display-tunnel.jpg" alt="Tunnel shader"><br><sub><b>Built-in shaders</b> next to 250+ MilkDrop presets</sub></td>
 </tr>
+</table>
+
+### The controller
+
+Everything is played from a tablet (or any browser). Landscape iPad is the main layout, phones work too.
+
+<table>
 <tr>
-<td colspan="3"><img src="docs/shots/remote-main.jpg" alt="Main controller page"><br><sub><b>Main page</b>: decks, crossfader, presets, five image layers, XY pads, 16 momentary effects, scenes and effect faders</sub></td>
+<td colspan="2"><img src="docs/shots/remote-main.jpg" alt="Main controller page"><br><sub><b>Main page</b>: decks, crossfader, presets, five image layers, XY pads, 16 momentary effects, scenes and effect faders</sub></td>
 </tr>
 <tr>
-<td colspan="3"><img src="docs/shots/remote-perform.jpg" alt="Perform pads"><br><sub><b>Perform</b>: 98 colour-coded pads, one hand, no menus</sub></td>
+<td colspan="2"><img src="docs/shots/remote-perform.jpg" alt="Perform pads"><br><sub><b>🎛 Perform</b>: 98 colour-coded pads, one hand, no menus</sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/shots/remote-camera.jpg" alt="Camera page"><br><sub><b>📷 Camera</b>: datamosh, VHS, glitch, looks, hold-to-mosh</sub></td>
@@ -42,6 +81,8 @@ An audio-reactive **VJ studio in the browser**. A lightweight native CLAP effect
 <td width="50%"><img src="docs/shots/remote-auto.jpg" alt="Auto director settings"><br><sub><b>🤖 Auto</b>: the director's looks, fills and pools</sub></td>
 </tr>
 </table>
+
+The graffiti wall, the sound-card start window, the plugin window and the QR share picture are shown further down.
 
 ## Features
 
@@ -90,7 +131,8 @@ An audio-reactive **VJ studio in the browser**. A lightweight native CLAP effect
 | **Twitch overlay** | `overlay.html` is a 1920×1080 OBS browser source with artist, title, BPM and part, shown when a track starts |
 | **Synced lyrics** | From local `.lrc`/`.txt`, LRCLIB or lyrics.ovh, sprayed onto the wall as graffiti; reload button on the DJ page |
 | **Ableton Link** | Follow the tempo and bar of djay Pro, Traktor or Live |
-| **Live mode** | No DAW: start window for Linux with *Live* and *Live + Auto DJ* |
+| **Live mode** | No DAW: start window for Linux with *Live* and *Live + Auto DJ*, sound from a sound-card input or from what an output plays |
+| **Any audio input** | `?input=BlackHole` (or `?input=1`) analyses a browser audio input on any machine, no plugin needed |
 
 ### 📱 Control and sharing
 | | |
@@ -274,3 +316,41 @@ The [demos](https://github.com/goarstne/clap-visualizer/releases/tag/v1.1.0) use
 ## License
 
 Project code is [MIT licensed](LICENSE). Bundled CLAP headers and Butterchurn libraries retain their accompanying licenses. The plugin is built with [Ableton Link](https://github.com/Ableton/link) (`third_party/link`, GPL-2.0-or-later, with asio under the Boost Software License), so the compiled `clapvisualizer.clap` as a whole is distributed under the GPL-2.0-or-later; the project's own source stays MIT. The camera effects (`web/camfx.js`) are our own code, following the published methods of [glitch-chain](https://github.com/mariobilly/glitch-chain) and [data-mosh](https://github.com/niccolofanton/data-mosh) (both MIT) for block-matching datamosh. Demo artwork attribution and public-domain information are listed in [media credits](demo/CREDITS.md).
+
+## Credits and acknowledgements
+
+This project stands on a lot of open work. Thank you to everyone below.
+
+### Bundled or built with
+
+| Project | What it does here | License |
+|---|---|---|
+| [**Butterchurn**](https://github.com/jberg/butterchurn) and [**butterchurn-presets**](https://github.com/jberg/butterchurn-presets) (incl. the extra pack) | WebGL MilkDrop engine and the 250+ presets of the decks | MIT |
+| [**MilkDrop**](https://www.geisswerks.com/milkdrop/) by Ryan Geiss | The preset format and look everything above grew from; many presets are by Geiss, Flexi, Martin, Rovastar, Unchained, Zylot and others | n/a |
+| [**Clubber**](https://github.com/wizgrav/clubber) | Idea of band vectors `[energy, envelope, trigger, pitch]` behind the shader analysis (own implementation in `web/viz.js`) | n/a |
+| [**CLAP**](https://github.com/free-audio/clap) | The plugin API; headers are vendored in `third_party/clap` | MIT |
+| [**Ableton Link**](https://github.com/Ableton/link) | Tempo and beat sync with DJ apps; vendored in `third_party/link` | GPL-2.0-or-later |
+| [**Depth Anything V2**](https://github.com/DepthAnything/Depth-Anything-V2) (via [onnx-community](https://huggingface.co/onnx-community/depth-anything-v2-small)) | Background cut of the camera picture | Apache-2.0 |
+| [**onnxruntime-web**](https://github.com/microsoft/onnxruntime) | Runs the depth model in the browser | MIT |
+| [**LRCLIB**](https://lrclib.net) and [lyrics.ovh](https://lyrics.ovh) | Synced and plain lyrics for the song mode | public APIs |
+| [**Playwright**](https://github.com/microsoft/playwright) | Touch, camera and depth browser tests | Apache-2.0 |
+
+### Tools it works with
+
+[REAPER](https://www.reaper.fm/), [djay Pro](https://www.algoriddim.com/djay-pro-mac) (OSC), [OBS Studio](https://obsproject.com/), [BlackHole](https://github.com/ExistentialAudio/BlackHole) (loopback audio on macOS), [PipeWire](https://pipewire.org/) (live mode on Linux) and [Cloudflare quick tunnels](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) (internet link).
+
+### Studied for technique
+
+These projects shaped how the camera effects and the fractal flight were designed. Code is our own (`web/camfx.js`, `web/flight.js`); where a method is followed, the project is named in the licence section above.
+
+| Project | What we took from it |
+|---|---|
+| [**glitch-chain**](https://github.com/mariobilly/glitch-chain) (MIT) | Stacked live-webcam datamosh, RGB split and glitch chain |
+| [**data-mosh**](https://github.com/niccolofanton/data-mosh) (MIT) | Block matching: resample the last picture along motion vectors, add quantised residual |
+| [**Js-CameraExperiment**](https://github.com/kevingrillet/Js-CameraExperiment) | WebGL webcam glitch: line shifts, channel split, block corruption |
+| [**KinoDatamosh**](https://github.com/keijiro/KinoDatamosh) | Motion-vector and block accumulation logic for datamosh |
+| [**CRTFilter.js**](https://github.com/Ichiaka/CRTFilter), [**crt-fx**](https://github.com/stefanlegg/crt-fx), [a CRT/VHS GLSL gist](https://gist.github.com/abrinsmead/be7d2d2209d0dd3097000af369867927) and [**vhs-crt**](https://github.com/nnmgrp/vhs-crt) | Tracking band, tape grain, colour bleed and dropouts of the VHS look |
+| [**Parsec**](https://github.com/zoomacroom-games/Parsec) (GPL-3.0) | Reference for distance-estimated 3D fractals and keyframed flight; no code used |
+| **Fractr** (MIT) | Reference for browser fractal rendering; it has no auto-flight, so the distance-feedback autopilot is ours |
+
+Demo artwork comes from Wikimedia Commons (public domain), see [media credits](demo/CREDITS.md). The demo music was synthesised for this project.
