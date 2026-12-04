@@ -207,5 +207,5 @@ Every image slot has `par` (0 to 1, strength) and `parMode` (0 orbit, 1 sway, 2 
 
 ## Render scale
 
-The display renders at window size × device pixel ratio (at most 2). `engine.js` `adapt()` keeps the median of the last 20 frame times: above 21 ms (under 48 fps) all canvases step down to 0.8× (0.6× above 36 ms, floor 0.2 of the window); after a quiet 8 s it probes one step up, and a probe that fails within 6 s doubles that wait (up to 60 s). The page stretches the canvases, so only sharpness changes. The last value is kept in `localStorage.vjScale`. `?scale=0.5` pins the scale and switches the adaptation off. The live depth map for the camera runs at most three times a second.
+The display renders at window size × device pixel ratio (at most 2). `engine.js` `adapt()` keeps the median of the last 20 frame times: above 21 ms (under 48 fps) all canvases step down to 0.8× (0.6× above 36 ms, floor 0.2 of the window); after a quiet 8 s it probes one step up, and a probe that fails within 6 s doubles that wait (up to 60 s). The page stretches the canvases, so only sharpness changes. The last value is kept in `localStorage.vjScale`. `?scale=0.5` pins the scale and switches the adaptation off; `?stats=1` shows fps, scale and canvas size in the corner. The live depth map for the camera runs at most three times a second.
 

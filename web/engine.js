@@ -267,6 +267,10 @@
       this.fixedScale = Number.isFinite(scale) && scale > 0;
       const saved = Number(root.localStorage && root.localStorage.getItem('vjScale'));
       this.scale = this.fixedScale ? Math.min(scale, 1) : saved >= MIN_SCALE && saved <= 1 ? saved : 1;
+      if (new URLSearchParams(root.location.search).get('stats')) {
+        this.statsBox = Object.assign(root.document.createElement('div'), { style: 'position:fixed;left:8px;top:8px;z-index:9;padding:3px 8px;border-radius:6px;background:#000a;color:#7f7;font:12px monospace;pointer-events:none' });
+        root.document.body.appendChild(this.statsBox);
+      }
       this.frameMs = []; this.scaleChanged = -Infinity; this.probeWait = 8000;
       this.ratio = Math.min(root.devicePixelRatio || 1, 2);
       const butterchurn = root.butterchurn && (root.butterchurn.default || root.butterchurn);
@@ -326,6 +330,14 @@
       if (Math.abs(next - this.scale) < 0.01) return;
       this.scale = next; this.scaleChanged = now; this.resize();
       try { root.localStorage.setItem('vjScale', next.toFixed(2)); } catch (_) { /* private mode */ }
+    }
+
+    // ?stats=1: frames per second and render scale in the corner, refreshed twice a second.
+    stats(dt, now) {
+      this.statsFrames = (this.statsFrames || 0) + 1; this.statsAt = this.statsAt || now;
+      if (now - this.statsAt < 500) return;
+      this.statsBox.textContent = `${Math.round(this.statsFrames * 1000 / (now - this.statsAt))} fps · scale ${this.scale.toFixed(2)}${this.fixedScale ? ' (pinned)' : ''} · ${this.decks[0].canvas.width}×${this.decks[0].canvas.height}`;
+      this.statsFrames = 0; this.statsAt = now;
     }
 
     resize() {
@@ -1086,6 +1098,7 @@
     tick(now) {
       const dt = Math.max(0.001, Math.min(0.1, (now - this.lastFrame) / 1000)); this.lastFrame = now;
       this.adapt(dt * 1000, now);
+      if (this.statsBox) this.stats(dt, now);
       const beat = this.beatNow(now); this.actions(now, beat); this.autoplay(now, beat, dt); this.effects(dt, beat); this.showLyrics(now); this.sprayLyrics(now);
       if (this.transition) {
         const progress = Math.max(0, Math.min(1, (now - this.transition.start) / this.transition.duration));
