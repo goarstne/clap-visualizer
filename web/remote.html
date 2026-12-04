@@ -259,8 +259,8 @@ body.perform-on main, body.perform-on #tagview { display: none; }
 
 /* PAGES (camera, fractal, DJ): big targets for the iPad, same state and messages as the small controls. */
 .page { flex: 1; min-height: 0; display: none; padding: 8px; gap: 8px; overflow-y: auto; align-content: start; -webkit-overflow-scrolling: touch; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-body.cam-on #pg-cam, body.fractal-on #pg-fractal, body.dj-on #pg-dj { display: grid; }
-body.cam-on main, body.fractal-on main, body.dj-on main { display: none; }
+body.cam-on #pg-cam, body.fractal-on #pg-fractal, body.dj-on #pg-dj, body.autocfg-on #pg-autocfg { display: grid; }
+body.cam-on main, body.fractal-on main, body.dj-on main, body.autocfg-on main { display: none; }
 @media (max-width: 760px) { .page { grid-template-columns: minmax(0, 1fr); } }
 .page .card-header { font-size: 13px; padding: 8px 10px; }
 .page .card-body { gap: 10px; padding: 10px; overflow: visible; }
@@ -311,6 +311,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
       <button id="sw-cam" class="sw ico" aria-label="Camera page" title="Camera page: datamosh, VHS, glitch"><span>📷</span></button>
       <button id="sw-fractal" class="sw ico" aria-label="Fractal page" title="Fractal page: autopilot and the 3D fractals"><span>🚀</span></button>
       <button id="sw-dj" class="sw ico" aria-label="DJ page" title="DJ page: what is on air, lyrics, title for OBS"><span>🎧</span></button>
+      <button id="sw-autocfg" class="sw ico" aria-label="Auto config page" title="Auto-Modus konfigurieren: Taktung, Intensität, erlaubte Effekte & Kamera-Auto"><span>⚙</span></button>
       <div class="stems">
         <button id="stem-all" class="stem-btn active" title="Enable all stems">All</button>
         <button class="stem-btn" data-stem="drums" title="Kick & Drums">
@@ -351,8 +352,10 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
               <div id="thumb-deck-b" class="d-thumb"><span id="name-deck-b" class="d-name">-</span></div>
             </div>
           </div>
-          <div style="font-size:10px; font-weight:bold; display:flex; justify-content:space-between; margin-top:2px;">
-            <span style="color:var(--accent);">Deck A</span><span>Crossfader</span><span style="color:var(--accent-b);">Deck B</span>
+          <div style="font-size:10px; font-weight:bold; display:flex; justify-content:space-between; align-items:center; margin-top:2px;">
+            <span style="color:var(--accent);">Deck A</span>
+            <button id="btn-xfade-link" style="height:20px; padding:0 8px; font-size:10px; min-width:0;" title="Link visual crossfader to the DJ mixer crossfader (djay Pro OSC)">🔗 DJ Mix</button>
+            <span style="color:var(--accent-b);">Deck B</span>
           </div>
           <div class="fx-fader-cell" id="xfade-host" style="height:40px;"></div>
           <div class="deck-actions">
@@ -391,6 +394,8 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
           <div class="auto-row" id="song-row" hidden title="Song mode: lyrics on the display. − and + move them 0.1 s later or earlier.">
             <button id="btn-lyrics">🎤 Lyrics</button>
             <button id="btn-lyric-tags" title="Auto mode sprays every sung line onto the graffiti wall">🥫 Tags</button>
+            <button id="btn-tag-track" title="Spray Artist & Track onto the display right now">🏷 Track</button>
+            <button id="btn-lyric-reload" title="Reload lyrics for the active track (clears cache, tries LRCLIB + lyrics.ovh + local .lrc)">🔄</button>
             <button id="lyric-later">−</button><span id="lyric-offset" style="min-width:44px;text-align:center;">0.0 s</span><button id="lyric-earlier">+</button>
             <span id="song-part" style="color:var(--accent);text-transform:uppercase;"></span>
           </div>
@@ -524,6 +529,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
       <div class="card-header"><span>📷 Camera</span><span id="cm-status"></span></div>
       <div class="card-body">
         <div class="seg"><button id="cm-start">📷 Start</button><button id="cm-flip">🔄 Flip</button><button id="cm-show">👁 Show</button></div>
+        <div class="seg camctl"><button id="cm-pin" title="Keep camera permanently on across scenes and deck switches">📌 Always On</button><button id="cm-osc" title="Auto-tiles, spins, mirrors, flips and inverts camera to beat & djay Pro OSC">🎧 Auto / OSC</button><button id="cm-fulltile" title="One-tap fullscreen tiled reactive camera">⊞ Full Tile</button></div>
         <div class="big-row camctl" id="cm-depth-rows"></div>
         <div class="hint" id="cm-hint"></div>
       </div>
@@ -531,6 +537,18 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     <div class="card camctl">
       <div class="card-header"><span>Looks</span><span>tap = set the three amounts</span></div>
       <div class="card-body"><div class="grid3" id="cm-looks"></div></div>
+    </div>
+    <div class="card camctl">
+      <div class="card-header"><span>Beat & Alpha Reactive</span><span>pulse · opacity · stretch · wobble</span></div>
+      <div class="card-body" id="cm-react-rows"></div>
+    </div>
+    <div class="card camctl">
+      <div class="card-header"><span>Transform & Mirror</span><span>flip · mirror · stretch · blend</span></div>
+      <div class="card-body">
+        <div class="seg"><button id="cm-flipx">↔ Flip H</button><button id="cm-flipy">↕ Flip V</button><button id="cm-mirror">🪞 Mirror: Off</button><button id="cm-invert">🌗 Invert</button><button id="cm-reset-xf">↺ Reset</button></div>
+        <div id="cm-xf-rows"></div>
+        <div class="seg" id="cm-blend"></div>
+      </div>
     </div>
     <div class="card wide camctl">
       <div class="card-header"><span>Amounts</span><span>datamosh · VHS · glitch</span></div>
@@ -582,8 +600,8 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     <div class="card">
       <div class="card-header"><span>Show</span></div>
       <div class="card-body">
-        <button id="dj-auto">🤖 Auto</button>
-        <div class="seg"><button id="dj-lyrics">🎤 Lyrics</button><button id="dj-tags">🥫 Tags</button></div>
+        <div class="seg"><button id="dj-auto">🤖 Auto</button><button id="dj-cue-preset" title="Switch visual preset when a Hot Cue is pressed in djay Pro">🎯 Cue → Preset</button></div>
+        <div class="seg"><button id="dj-lyrics">🎤 Lyrics</button><button id="dj-tags">🥫 Tags</button><button id="dj-lyrics-reload">🔄 Reload</button></div>
         <div class="seg" style="grid-auto-columns:60px minmax(0,1fr) 60px;align-items:center"><button id="dj-later">−</button><div style="text-align:center;font-size:16px;font-weight:bold">Lyrics <span id="dj-offset">0.0 s</span></div><button id="dj-earlier">+</button></div>
       </div>
     </div>
@@ -592,6 +610,38 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
       <div class="card-body">
         <div id="dj-url"></div>
         <div class="seg"><button id="dj-show">▶ Show title now</button><button id="dj-hide">■ Hide</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pg-autocfg" class="page">
+    <div class="card">
+      <div class="card-header"><span>🤖 Auto-Modus</span><span id="ac-state"></span></div>
+      <div class="card-body">
+        <button id="ac-on" style="min-height:64px;font-size:18px">🤖 Auto</button>
+        <div class="big-row" id="ac-intensity-host"></div>
+        <div class="big-lbl"><span>Preset-Wechsel (Takte)</span></div>
+        <div class="seg" id="ac-preset-bars"></div>
+        <div class="big-lbl"><span>Look / FX-Wechsel (Takte)</span></div>
+        <div class="seg" id="ac-look-bars"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span>Was darf Auto steuern?</span><span>einzeln umschaltbar</span></div>
+      <div class="card-body">
+        <div class="grid3" id="ac-toggles"></div>
+        <div class="seg" style="margin-top:6px;">
+          <button id="ac-lock">🔓 Preset Open</button>
+          <button id="ac-reset-tracks" title="Löscht den Verlauf bereits getaggter Tracks, sodass sie beim nächsten Laden erneut gezeigt werden">↻ Track-Verlauf</button>
+        </div>
+      </div>
+    </div>
+    <div class="card wide">
+      <div class="card-header"><span>📷 Auto-Kamera (wenn Auto / OSC aktiv)</span><span>Kacheln · Rotation · Invert</span></div>
+      <div class="card-body">
+        <div class="seg" id="ac-cam-toggles"></div>
+        <div class="big-lbl" style="margin-top:4px;"><span>Preset-Pool</span></div>
+        <div class="seg" id="ac-pool"></div>
       </div>
     </div>
   </section>
@@ -646,7 +696,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     { key: 'treb', label: 'Highs', min: 0, max: 3, def: 1, step: 0.05 }
   ];
 
-  const IMG_DEFAULT = { src:'', on:false, x:0, y:0, s:0.6, r:0, o:1, m:0, pulse:0, spin:0, top:false, tile:1, hue:0, wob:0, depth:0, mosh:0, vhs:0, glitch:0 };
+  const IMG_DEFAULT = { src:'', on:false, x:0, y:0, s:0.6, r:0, o:1, m:0, pulse:0, spin:0, top:false, tile:1, hue:0, wob:0, depth:0, sx:1, sy:1, alphaReact:0, stretchReact:0, mirror:0, flipX:false, flipY:false, invert:false, pin:false, oscReact:false, mosh:0, vhs:0, glitch:0 };
   const IMG_MODES = ['Normal','Add','Screen','Mult.','Diff.','Luma'];
   const IMG_DEFS = [
     { key:'o', label:'Opacity', min:0, max:1, def:1, step:0.01 },
@@ -670,7 +720,8 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     return {
       type:'state', v:2,
       deckA: milkNames[0]||'', deckB: milkNames[1]||milkNames[0]||'',
-      xfade:0, blend:2, quant:'bar', autoBars:8, random:true, locked:false,
+      xfade:0, xfadeLink:false, cuePreset:true, blend:2, quant:'bar', autoBars:8, random:true, locked:false,
+      autoCfg:{ presets:true, looks:true, fills:true, images:true, tags:true, trackTag:true, lookBars:8, presetBars:16, intensity:1, camTile:true, camSpin:true, camInvert:true },
       fx:fx, sync:{}, scenes:Array(8).fill(null), pool:'all', favs:[],
       img:Array.from({length:5}, ()=>({...IMG_DEFAULT})),
       stems: {drums:true, bass:true, melody:true, hats:true}, flight:false, flightSpeed:1,
@@ -799,10 +850,20 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
       } else if(msg.type==='djay') {
         djay = msg; renderDj();
         if(msg.song && msg.song.title) el('song-row').hidden = false;
+        if(state.xfadeLink && typeof msg.xfade==='number') {
+          state.xfade = limit(msg.xfade, 0, 1);
+          if(xfade && !xfade.isInteracting) xfade.setValue(state.xfade);
+          updateAudibility(state.xfade);
+        }
       } else if(msg.type==='lyrics' && Array.isArray(msg.lines)) {
         // The live lyrics of the track on air also fill the spray queue of the graffiti wall.
         const lines = msg.lines.map(l => String(l && l.text || '').trim()).filter(Boolean);
-        if(lines.length) { lyricLines = lines; lyricIdx = 0; renderLyricQueue(); }
+        if(lines.length) {
+          lyricLines = lines; lyricIdx = 0; renderLyricQueue();
+          if(msg.source && msg.source !== 'loading') showToast(`🎤 ${lines.length} Zeilen (${msg.synced ? msg.source : msg.source + ', auto-timed'})`);
+        } else if(msg.source === 'none') {
+          showToast(`🎤 Keine Lyrics für ${msg.title || 'Track'}`);
+        }
       } else if(msg.type==='tags') {
         el('tag-count').textContent = `Wall: ${msg.n} tag${msg.n===1?'':'s'}`;
       } else if(msg.type==='bands') {
@@ -1526,7 +1587,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
   document.addEventListener('visibilitychange', () => { if(document.hidden) padRelease(); });
   function setView(view) {
     const was = document.body.classList.contains('perform-on');
-    for(const v of ['canvas', 'perform', 'cam', 'fractal', 'dj']) { document.body.classList.toggle(v + '-on', v === view); el('sw-' + v).classList.toggle('active', v === view); }
+    for(const v of ['canvas', 'perform', 'cam', 'fractal', 'dj', 'autocfg']) { document.body.classList.toggle(v + '-on', v === view); el('sw-' + v).classList.toggle('active', v === view); }
     if(view === 'canvas') { fitTagCanvas(); queueTagDraw(); }
     if(was && view !== 'perform') padRelease();
     if(view === 'perform' && !was) {
@@ -1560,11 +1621,39 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
 
   // -- Camera page: the faders act on the slot that shows the camera.
   const camRows = {};
-  [['mosh', 'Datamosh', 'cm-rows'], ['vhs', 'VHS tape', 'cm-rows'], ['glitch', 'Glitch', 'cm-rows'], ['depth', 'Depth cut (background transparent)', 'cm-depth-rows']].forEach(([key, label, where]) => {
-    camRows[key] = hFader(bigRow(el(where), label, 'cm-v-' + key), { min:0, max:1, step:0.01, default:0, value:0,
-      onInput: v => { const i = camSlot(); if(i < 0) return; state.img[i][key] = v; queueCtl(`img.${i}.${key}`, v); el('cm-v-' + key).textContent = v.toFixed(2); renderImgUI(); },
+  const CAM_FADERS = [
+    ['mosh', 'Datamosh', 'cm-rows', 0, 1, 0],
+    ['vhs', 'VHS tape', 'cm-rows', 0, 1, 0],
+    ['glitch', 'Glitch', 'cm-rows', 0, 1, 0],
+    ['depth', 'Depth cut (background transparent)', 'cm-depth-rows', 0, 1, 0],
+    ['pulse', 'Beat Pulse (Größe)', 'cm-react-rows', 0, 1, 0],
+    ['o', 'Opacity (Transparenz)', 'cm-react-rows', 0, 1, 1],
+    ['alphaReact', 'Transparent Reactive', 'cm-react-rows', 0, 1, 0],
+    ['stretchReact', 'Beat Stretch', 'cm-react-rows', 0, 1, 0],
+    ['wob', 'Wobble', 'cm-react-rows', 0, 1, 0],
+    ['s', 'Size (Größe)', 'cm-xf-rows', 0.1, 2.5, 0.6],
+    ['tile', 'Tiles (Kacheln, ≥2 = Fullscreen)', 'cm-xf-rows', 1, 6, 1],
+    ['spin', 'Spin (Rotation)', 'cm-xf-rows', -2, 2, 0],
+    ['sx', 'Stretch X', 'cm-xf-rows', 0.3, 2.5, 1],
+    ['sy', 'Stretch Y', 'cm-xf-rows', 0.3, 2.5, 1]
+  ];
+  CAM_FADERS.forEach(([key, label, where, min, max, def]) => {
+    const step = key === 'tile' ? 1 : 0.01;
+    camRows[key] = hFader(bigRow(el(where), label, 'cm-v-' + key), { min, max, step, default:def, value:def,
+      onInput: v => { const i = camSlot(); if(i < 0) return; state.img[i][key] = v; queueCtl(`img.${i}.${key}`, v); el('cm-v-' + key).textContent = step >= 1 ? Math.round(v) : v.toFixed(2); renderImgUI(); },
       onChange: v => { const i = camSlot(); if(i < 0) return; state.img[i][key] = v; socket.sendState(state); renderPages(); } });
   });
+  const MIRROR_LABELS = ['🪞 Off', '🪞 Mirror H', '🪞 Mirror V', '🪞 Quad'];
+  const camMut = fn => { const i = camSlot(); if(i < 0) { showToast('Start the camera first'); return; } fn(state.img[i], i); socket.sendState(state); renderImgUI(); renderPages(); };
+  onTap(el('cm-pin'), () => camMut(ly => { ly.pin = !ly.pin; if(ly.pin) ly.on = true; }));
+  onTap(el('cm-osc'), () => camMut(ly => { ly.oscReact = !ly.oscReact; }));
+  onTap(el('cm-fulltile'), () => camMut(ly => { Object.assign(ly, { on:true, pin:true, oscReact:true, tile:3, s:1, o:0.85, alphaReact:0.45, pulse:0.55, stretchReact:0.4, m:2 }); showToast('⊞ Fullscreen Tile Auto aktiv'); }));
+  onTap(el('cm-flipx'), () => camMut(ly => { ly.flipX = !ly.flipX; }));
+  onTap(el('cm-flipy'), () => camMut(ly => { ly.flipY = !ly.flipY; }));
+  onTap(el('cm-invert'), () => camMut(ly => { ly.invert = !ly.invert; }));
+  onTap(el('cm-mirror'), () => camMut(ly => { ly.mirror = ((ly.mirror || 0) + 1) % 4; }));
+  onTap(el('cm-reset-xf'), () => camMut(ly => { Object.assign(ly, { sx:1, sy:1, flipX:false, flipY:false, invert:false, mirror:0, tile:1, spin:0, s:0.6, r:0, x:0, y:0, wob:0, stretchReact:0, alphaReact:0 }); }));
+  const camBlendBtns = IMG_MODES.map((lbl, idx) => segBtn(el('cm-blend'), lbl, () => camMut(ly => { ly.m = idx; }), idx));
   const LOOKS = [['Clean', 0, 0, 0], ['VHS tape', 0, 0.8, 0], ['Glitch', 0, 0, 0.8], ['Light mosh', 0.35, 0, 0], ['Heavy mosh', 1, 0, 0], ['Broken TV', 0.6, 0.6, 0.7]];
   LOOKS.forEach(([name, mosh, vhs, glitch]) => segBtn(el('cm-looks'), name, () => {
     const i = camSlot(); if(i < 0) { showToast('Start the camera first'); return; }
@@ -1608,6 +1697,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
   el('dj-stems').innerHTML = STEMS.map(([k, l]) => `<div class="stem-bar"><span>${l}</span><i><b id="dj-st-${k}"></b></i></div>`).join('');
   el('dj-url').textContent = pageUrl;
   onTap(el('dj-auto'), () => { state.auto = !state.auto; socket.sendState(state); renderState(); });
+  onTap(el('dj-cue-preset'), () => { state.cuePreset = state.cuePreset === false; socket.sendState(state); renderState(); });
   onTap(el('dj-lyrics'), () => { state.lyrics = state.lyrics === false; socket.sendState(state); renderState(); });
   onTap(el('dj-tags'), () => { state.lyricTags = state.lyricTags === false; socket.sendState(state); renderState(); });
   onTap(el('dj-later'), () => nudge(-0.1)); onTap(el('dj-earlier'), () => nudge(0.1));
@@ -1621,19 +1711,54 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     for(const [k] of STEMS) el('dj-st-' + k).style.width = Math.min(100, (djay && djay.stems ? +djay.stems[k] || 0 : 0) * 50) + '%';
   }
 
+  // -- Auto-Config page
+  const ensureAutoCfg = () => state.autoCfg || (state.autoCfg = { presets:true, looks:true, fills:true, images:true, tags:true, trackTag:true, lookBars:8, presetBars:16, intensity:1, camTile:true, camSpin:true, camInvert:true });
+  const acMut = fn => { fn(ensureAutoCfg()); socket.sendState(state); renderState(); };
+  onTap(el('ac-on'), () => { state.auto = !state.auto; socket.sendState(state); renderState(); });
+  onTap(el('ac-lock'), () => { state.locked = !state.locked; socket.sendState(state); renderState(); });
+  onTap(el('ac-reset-tracks'), () => { socket.send({type:'reset_track_tags'}); showToast('↻ Track-Verlauf geleert'); });
+  const acIntensity = hFader(bigRow(el('ac-intensity-host'), 'Intensität (Chill ↔ Wild)', 'ac-v-intensity'), { min:0.2, max:1.5, step:0.05, default:1, value:1,
+    onInput: v => { ensureAutoCfg().intensity = v; el('ac-v-intensity').textContent = v.toFixed(2) + '×'; },
+    onChange: v => { ensureAutoCfg().intensity = v; socket.sendState(state); renderPages(); } });
+  [4, 8, 16, 32].forEach(b => segBtn(el('ac-preset-bars'), b + ' Bars', () => acMut(c => { c.presetBars = b; }), b));
+  [4, 8, 16, 32].forEach(b => segBtn(el('ac-look-bars'), b + ' Bars', () => acMut(c => { c.lookBars = b; }), b));
+  const AC_TOGGLES = [
+    ['presets', '🎨 Presets'], ['looks', '✨ Looks/FX'], ['fills', '💥 Fills/Drops'],
+    ['images', '🖼 Bilder'], ['tags', '🥫 Tag-Looks'], ['trackTag', '🏷 Track (1×)'],
+    ['lyricTags', '🎤 Lyrics-Tags'], ['cuePreset', '🎯 Hot Cue']
+  ];
+  const acToggleBtns = AC_TOGGLES.map(([k, lbl]) => segBtn(el('ac-toggles'), lbl, () => {
+    if(k === 'lyricTags') { state.lyricTags = state.lyricTags === false; socket.sendState(state); renderState(); }
+    else if(k === 'cuePreset') { state.cuePreset = state.cuePreset === false; socket.sendState(state); renderState(); }
+    else acMut(c => { c[k] = c[k] === false; });
+  }, k));
+  const AC_CAM = [['camTile', '⊞ Auto-Kacheln'], ['camSpin', '🌀 Auto-Rotation'], ['camInvert', '🌗 Auto-Invert']];
+  const acCamBtns = AC_CAM.map(([k, lbl]) => segBtn(el('ac-cam-toggles'), lbl, () => acMut(c => { c[k] = c[k] === false; }), k));
+  const acPoolBtns = [['all','All'],['milk','Milk'],['viz','◆ Shader'],['favs','★ Favs']].map(([p, lbl]) => segBtn(el('ac-pool'), lbl, () => { state.pool = p; socket.sendState(state); renderState(); }, p));
+
   function renderPages() {
     if(!pagesReady) return;
     const i = camSlot(), ly = i >= 0 ? state.img[i] : null;
     el('pg-cam').classList.toggle('nocam', !ly);
     el('cm-start').textContent = camSender ? '⏹ Stop' : '📷 Start'; el('cm-start').classList.toggle('active', !!camSender);
-    el('cm-show').classList.toggle('active', !!(ly && ly.on));
+    el('cm-show').classList.toggle('active', !!(ly && (ly.on || ly.pin)));
+    el('cm-pin').classList.toggle('active', !!(ly && ly.pin));
+    el('cm-osc').classList.toggle('active', !!(ly && ly.oscReact));
+    el('cm-flipx').classList.toggle('active', !!(ly && ly.flipX));
+    el('cm-flipy').classList.toggle('active', !!(ly && ly.flipY));
+    el('cm-invert').classList.toggle('active', !!(ly && ly.invert));
+    el('cm-fulltile').classList.toggle('active', !!(ly && ly.pin && ly.oscReact && (ly.tile || 1) >= 2));
+    const mir = ly ? (ly.mirror || 0) : 0;
+    el('cm-mirror').textContent = MIRROR_LABELS[mir] || MIRROR_LABELS[0];
+    el('cm-mirror').classList.toggle('active', mir > 0);
+    camBlendBtns.forEach((b, idx) => b.classList.toggle('active', !!(ly && ly.m === idx)));
     el('cm-status').textContent = ly ? (camSender ? 'this device is sending' : 'camera slot ' + (i + 1)) : 'no camera yet';
     el('cm-hint').textContent = ly ? '' : 'Tap Start to put this device’s camera into the selected image slot. Phones and tablets need the https internet link; a webcam on the display computer works without it.';
     el('cm-hint').classList.toggle('warn', !ly);
-    for(const key of Object.keys(camRows)) {
-      const v = ly ? ly[key] || 0 : 0;
+    for(const [key, , , , , def] of CAM_FADERS) {
+      const v = ly && typeof ly[key] === 'number' ? ly[key] : def;
       if(!camRows[key].isInteracting) camRows[key].setValue(v);
-      el('cm-v-' + key).textContent = v.toFixed(2);
+      el('cm-v-' + key).textContent = key === 'tile' ? Math.round(v) : v.toFixed(2);
     }
     const flightOn = !!state.flight, speed = +state.flightSpeed || 1;
     el('fl-on').textContent = flightOn ? '🚀 Flight is ON' : '🚀 Flight is off'; el('fl-on').classList.toggle('active', flightOn);
@@ -1642,11 +1767,37 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     el('fl-snap').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === state.quant));
     el('fl-pick').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === visiblePreset()));
     el('dj-auto').textContent = state.auto ? '🤖 Auto is ON' : '🤖 Auto is off'; el('dj-auto').classList.toggle('active', !!state.auto);
+    el('dj-cue-preset').classList.toggle('active', state.cuePreset !== false);
     el('dj-lyrics').classList.toggle('active', state.lyrics !== false); el('dj-tags').classList.toggle('active', state.lyricTags !== false);
     el('dj-offset').textContent = (+state.lyricOffset || 0).toFixed(1) + ' s';
+    const ac = ensureAutoCfg();
+    el('ac-on').textContent = state.auto ? '🤖 Auto ist AN' : '🤖 Auto ist aus'; el('ac-on').classList.toggle('active', !!state.auto);
+    el('ac-state').textContent = state.auto ? (ac.intensity || 1).toFixed(2) + '×' : 'aus';
+    if(!acIntensity.isInteracting) acIntensity.setValue(ac.intensity ?? 1);
+    el('ac-v-intensity').textContent = (ac.intensity ?? 1).toFixed(2) + '×';
+    el('ac-preset-bars').querySelectorAll('button').forEach(b => b.classList.toggle('active', +b.dataset.v === (ac.presetBars || 16)));
+    el('ac-look-bars').querySelectorAll('button').forEach(b => b.classList.toggle('active', +b.dataset.v === (ac.lookBars || 8)));
+    acToggleBtns.forEach(b => {
+      const k = b.dataset.v;
+      const on = k === 'lyricTags' ? state.lyricTags !== false : k === 'cuePreset' ? state.cuePreset !== false : ac[k] !== false;
+      b.classList.toggle('active', on);
+    });
+    acCamBtns.forEach(b => b.classList.toggle('active', ac[b.dataset.v] !== false));
+    acPoolBtns.forEach(b => b.classList.toggle('active', b.dataset.v === state.pool));
+    el('ac-lock').textContent = state.locked ? '🔒 Preset Locked' : '🔓 Preset Open'; el('ac-lock').classList.toggle('active', !!state.locked);
   }
-  ['cam', 'fractal', 'dj'].forEach(v => onTap(el('sw-' + v), () => setView(document.body.classList.contains(v + '-on') ? '' : v)));
+  ['cam', 'fractal', 'dj', 'autocfg'].forEach(v => onTap(el('sw-' + v), () => setView(document.body.classList.contains(v + '-on') ? '' : v)));
   pagesReady = true;
+  onTap(el('btn-xfade-link'), () => {
+    state.xfadeLink = !state.xfadeLink;
+    if(state.xfadeLink && djay && typeof djay.xfade==='number') state.xfade = limit(djay.xfade, 0, 1);
+    socket.sendState(state); renderState();
+    showToast(state.xfadeLink ? '🔗 Crossfader linked to DJ mixer' : 'Crossfader unlinked');
+  });
+  const reloadLyrics = () => { socket.send({type:'lyrics_reload'}); showToast('🔄 Lade Lyrics nach…'); };
+  onTap(el('btn-lyric-reload'), reloadLyrics);
+  onTap(el('dj-lyrics-reload'), reloadLyrics);
+  onTap(el('btn-tag-track'), () => { socket.send({type:'overlay', show:true}); showToast('🏷 Track getaggt'); });
   onTap(el('btn-lyrics'), () => { state.lyrics = state.lyrics === false; socket.sendState(state); renderState(); });
   const nudge = step => { state.lyricOffset = Math.max(-3, Math.min(3, Math.round(((+state.lyricOffset || 0) + step) * 10) / 10)); socket.sendState(state); renderState(); };
   onTap(el('lyric-later'), () => nudge(-0.1)); onTap(el('lyric-earlier'), () => nudge(0.1));
@@ -1657,6 +1808,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     renderTagUI(); renderPads(); el('sw-link').classList.toggle('active', !!state.link); el('sw-auto').classList.toggle('active', !!state.auto);
     updateDeckThumb('A', state.deckA); updateDeckThumb('B', state.deckB);
     if(xfade&&!xfade.isInteracting) xfade.setValue(state.xfade); updateAudibility(state.xfade);
+    el('btn-xfade-link').classList.toggle('active', !!state.xfadeLink);
     el('sel-autoBars').value = state.autoBars;
     renderPages();
     el('btn-lyrics').classList.toggle('active', state.lyrics !== false); el('btn-lyric-tags').classList.toggle('active', state.lyricTags !== false); el('lyric-offset').textContent = (+state.lyricOffset || 0).toFixed(1) + ' s';

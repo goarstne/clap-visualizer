@@ -15,7 +15,7 @@
   // A page that stays open across an update keeps running old code and would send old state.
   // Every page hashes the served files when it loads and announces the hash on connect; a page
   // that hears a different hash checks the server again and reloads itself if it is the stale one.
-  const FILES = ['index.html', 'remote.html', 'ws.js', 'controls.js', 'cam.js', 'camfx.js', 'engine.js', 'flight.js', 'input.js', 'postfx.js', 'tags.js', 'viz.js'];
+  const FILES = ['index.html', 'remote.html', 'ws.js', 'controls.js', 'cam.js', 'depth.js', 'camfx.js', 'engine.js', 'flight.js', 'input.js', 'postfx.js', 'tags.js', 'viz.js'];
   async function signature() {
     let hash = 0;
     for (const file of FILES) {
@@ -231,10 +231,9 @@
 
     sendState(state) {
       if (!state || typeof state !== 'object') return false;
-      const fullState = {
-        ...state,
-        type: 'state'
-      };
+      // type stays the first key: the server stores only messages that start with {"type":"state"
+      const fullState = { type: 'state', ...state };
+      fullState.type = 'state';
       return this.send(JSON.stringify(fullState));
     }
 

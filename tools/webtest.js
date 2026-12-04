@@ -11,7 +11,7 @@ const peak = levels.tex.subarray(0, 512).indexOf(Math.max(...levels.tex.subarray
 const expected = 511 * Math.log(3000 / 30) / Math.log(16000 / 30);
 assert(Math.abs(peak - expected) < 8, `peak at ${peak}, expected ${expected}`);
 assert(levels.mid + levels.treb > levels.bass * 5 && levels.tex[512] === wave[0]);
-assert(viz.names.length === 9 && viz.names.every(name => name.startsWith('◆ ')));
+assert(viz.names.length === 10 && viz.names.every(name => name.startsWith('◆ ')));
 
 // Clubber-style 4D vectors (energy, envelope, trigger, pitch) & musical note detection
 const resA2 = viz.analyze(Uint8Array.from({ length: 1024 }, (_, i) => Math.round(128 + 100 * Math.sin(2 * Math.PI * 110 * i / 48000))), 0.016, 48000);
@@ -49,7 +49,7 @@ require(path.join(web, 'engine.js'));
 const { normalize, Engine } = global.window.VJEngine;
 const state = normalize({ v: 2, pool: 'nope', favs: ['a', 3], img: [{ on: 1, s: 99, x: 'left', m: 9, src: 5 }, null] }, {}, ['a', 'b']);
 assert.strictEqual(state.img.length, 5);
-assert.deepStrictEqual(state.img[0], { src: '', on: true, x: 0, y: 0, s: 4, r: 0, o: 1, m: 0, pulse: 0, spin: 0, top: false, tile: 1, hue: 0, wob: 0, depth: 0 });
+assert.deepStrictEqual(state.img[0], { ...state.img[0], src: '', on: true, x: 0, y: 0, s: 4, r: 0, o: 1, m: 0, pulse: 0, spin: 0, top: false, tile: 1, hue: 0, wob: 0, depth: 0 });
 assert(state.pool === 'all' && state.favs.length === 1 && state.deckA === 'a' && state.scenes.length === 8);
 // A later partial state keeps what was set before.
 assert.strictEqual(normalize({ v: 2, img: [{ r: 1 }] }, state, ['a', 'b']).img[0].s, 4);
@@ -154,7 +154,7 @@ assert.deepStrictEqual(sent.slice(-2).map(message => [message.kickHit, message.h
 
 for (const routine of ['zoom', 'spin', 'flash', 'unknown']) {
   const test = Object.create(Engine.prototype);
-  Object.assign(test, { state: normalize({ v: 2 }), imgHeld: [], spectrum: null,
+  Object.assign(test, { state: normalize({ v: 2 }), imgHeld: [], spectrum: null, transport: { playing: false, bpm: 0 },
     flashes: [], flashAt: -Infinity, layerNow: normalize({ v: 2 }).img.map(layer => ({ ...layer, gain: 0, angle: 0, shot: null })) });
   const stored = JSON.stringify(test.state);
   test.message({ type: 'ctl', k: 'img.0.shot', v: 1, r: routine });

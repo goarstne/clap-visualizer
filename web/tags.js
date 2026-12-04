@@ -83,7 +83,10 @@
     // Consecutive lyric slots land at slightly varied heights and angles like street bombing.
     const slot = Number.isInteger(opts.slot) ? ((opts.slot % 6) + 6) % 6 : null;
     const centers = [[500, 470, -0.06], [480, 290, 0.05], [520, 650, -0.04], [460, 390, 0.07], [540, 560, -0.05], [500, 480, 0.03]];
-    const [cx, cy, tilt] = slot !== null ? centers[slot] : [500, 475, -0.04];
+    const def = slot !== null ? centers[slot] : [500, 475, -0.04];
+    const cx = Number.isFinite(opts.cx) ? opts.cx : def[0];
+    const cy = Number.isFinite(opts.cy) ? opts.cy : def[1];
+    const tilt = Number.isFinite(opts.tilt) ? opts.tilt : def[2];
     const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
     const mapPt = (x, y) => {
       const dx = x - cx, dy = y - cy;
@@ -213,6 +216,41 @@
       out.push(buildPoly([[boxR + pad + 18, boxT - 6], [boxR + pad + 4, boxT + qh]], seed + 908, 0));
     }
 
+    return out;
+  }
+
+  // High-contrast street palettes [artistColor, titleColor] for live DJ track tags.
+  const TRACK_PALETTES = [
+    ['#ffe600', '#ffffff'],
+    ['#ff3b9a', '#38f2ff'],
+    ['#3dff6e', '#ffe600'],
+    ['#ff6a00', '#f8fafc'],
+    ['#38bdf8', '#ff4fd8']
+  ];
+
+  // Builds a two-tier Artist + Track graffiti tag: bold fat-cap Artist above, crisp chisel Track below.
+  function trackToStrokes(artist, title, opts) {
+    const a = typeof artist === 'string' ? artist.trim() : '';
+    const t = typeof title === 'string' ? title.trim() : '';
+    if (!a && !t) return [];
+    opts = opts || {};
+    const hash = (a + '\n' + t).split('').reduce((acc, ch, i) => acc + ch.charCodeAt(0) * (i + 3), 0);
+    const [cArtist, cTitle] = TRACK_PALETTES[hash % TRACK_PALETTES.length];
+    const out = [];
+    if (a) {
+      out.push(...textToStrokes(a, {
+        c: opts.artistColor || cArtist, w: 0.024, cap: 'fat',
+        flair: hash % 2 ? 'crown' : 'halo', cx: 500, cy: t ? 330 : 475, tilt: -0.05, seed: hash + 11
+      }));
+    }
+    if (t) {
+      const titleStrokes = textToStrokes(t, {
+        c: opts.titleColor || cTitle, w: 0.017, cap: 'chisel',
+        flair: 'underline', cx: 500, cy: a ? 625 : 475, tilt: -0.025, seed: hash + 73
+      });
+      if (out.length && titleStrokes.length) titleStrokes[0].gap = 140;
+      out.push(...titleStrokes);
+    }
     return out;
   }
 
@@ -386,16 +424,28 @@
     function paint(tag, index, now, modes, shown, spread, alpha, wave) {
       const glitch = modes.glitch && noise(Math.floor(now / 70) + index) > 0.45;
       const liveSpray = tag.liveAt && (now - tag.liveAt < 180);
+      // Pass 1: unified 3D drop-shadow and black outline across all strokes so letters never cut into each other.
+      if (!modes.neon) {
+        tag.strokes.forEach((stroke, s) => {
+          const w = stroke.width, cap = stroke.cap;
+          const outW = cap === 'fat' ? w * 2.05 : cap === 'chisel' ? w * 1.15 : w * 1.75;
+          const shadow = trace(tag, stroke, s, shown, spread, w * 0.45, wave, w * 0.55);
+          if (shadow) { ctx.globalAlpha = alpha * 0.55; ctx.strokeStyle = '#05050a'; ctx.lineWidth = outW * 1.05; ctx.stroke(); }
+          const outline = trace(tag, stroke, s, shown, spread, 0, wave, 0);
+          if (outline) { ctx.globalAlpha = alpha * 0.92; ctx.strokeStyle = '#000000'; ctx.lineWidth = outW; ctx.stroke(); }
+        });
+      }
+      // Pass 2: color fills, highlights, aerosol overspray, and active nozzle tip.
       tag.strokes.forEach((stroke, s) => {
         const color = modes.rainbow ? 'hsl(' + ((now * 0.12 + s * 47 + index * 80) % 360) + ',100%,60%)' : stroke.color;
         const w = stroke.width, cap = stroke.cap;
         const passes = modes.neon
           ? [[color, w * 3.2, 0.22, 0, 0], [color, w * 1.9, 0.5, 0, 0], ['#ffffff', w * 0.55, 1, 0, 0]]
           : cap === 'fat'
-            ? [['#000000', w * 2.0, 0.55, 0, 0], [color, w * 2.15, 0.22, 0, 0], [color, w * 1.4, 0.46, 0, 0], [color, w * 0.9, 1, 0, 0]]
+            ? [[color, w * 1.85, 0.24, 0, 0], [color, w * 1.32, 0.52, 0, 0], [color, w * 0.92, 1, 0, 0], ['#ffffff', w * 0.22, 0.45, -w * 0.18, -w * 0.18]]
             : cap === 'chisel'
-              ? [['#000000', w * 0.95, 0.85, 0, 0], [color, w * 0.46, 0.95, -w * 0.42, w * 0.32], [color, w * 0.52, 1, 0, 0], [color, w * 0.46, 0.95, w * 0.42, -w * 0.32]]
-              : [['#000000', w * 1.7, 0.9, 0, 0], [color, w, 1, 0, 0]];
+              ? [[color, w * 0.48, 0.95, -w * 0.42, w * 0.32], [color, w * 0.54, 1, 0, 0], [color, w * 0.48, 0.95, w * 0.42, -w * 0.32], ['#ffffff', w * 0.18, 0.4, -w * 0.15, -w * 0.15]]
+              : [[color, w, 1, 0, 0], ['#ffffff', w * 0.22, 0.38, -w * 0.14, -w * 0.14]];
         if (glitch) {
           const jump = (noise(Math.floor(now / 70) * 3 + s) - 0.5) * 0.08 * WIDTH;
           passes.unshift(['#00ffff', w, 0.8, jump, 0], ['#ff00ff', w, 0.8, -jump, 0]);
@@ -488,5 +538,5 @@
     return { canvas, add, trigger, render, count: () => tags.length };
   }
 
-  root.VJTags = { create, parse, textToStrokes, drawPreview, MODES, SHOTS, CAPS, FLAIRS, WIDTH, HEIGHT };
+  root.VJTags = { create, parse, textToStrokes, trackToStrokes, drawPreview, MODES, SHOTS, CAPS, FLAIRS, WIDTH, HEIGHT };
 })(typeof window !== 'undefined' ? window : globalThis);

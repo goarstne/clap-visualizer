@@ -14,12 +14,20 @@
   const imgRanges = {
     x: [-1.5, 1.5, 0], y: [-1.5, 1.5, 0], s: [0.05, 4, 0.6], r: [-31.4, 31.4, 0],
     o: [0, 1, 1], pulse: [0, 1, 0], spin: [-2, 2, 0], tile: [1, 6, 1], hue: [0, 360, 0], wob: [0, 1, 0], depth: [0, 1, 0],
+    sx: [0.3, 3, 1], sy: [0.3, 3, 1], alphaReact: [0, 1, 0], stretchReact: [0, 1, 0], mirror: [0, 3, 0],
     // Camera picture: datamosh, VHS tape, glitch (camfx.js)
     mosh: [0, 1, 0], vhs: [0, 1, 0], glitch: [0, 1, 0]
   };
   const tagModes = ['pulse', 'drip', 'neon', 'glitch', 'rainbow', 'zoom', 'spin', 'drift', 'wave', 'trail', 'add', 'diff', 'melt'];
   const imgDefault = () => ({
-    src: '', on: false, x: 0, y: 0, s: 0.6, r: 0, o: 1, m: 0, pulse: 0, spin: 0, top: false, tile: 1, hue: 0, wob: 0, depth: 0, mosh: 0, vhs: 0, glitch: 0
+    src: '', on: false, x: 0, y: 0, s: 0.6, r: 0, o: 1, m: 0, pulse: 0, spin: 0, top: false, tile: 1, hue: 0, wob: 0, depth: 0,
+    sx: 1, sy: 1, alphaReact: 0, stretchReact: 0, mirror: 0, flipX: false, flipY: false, invert: false, pin: false, oscReact: false,
+    mosh: 0, vhs: 0, glitch: 0
+  });
+  const autoCfgDefault = () => ({
+    presets: true, looks: true, fills: true, images: true, tags: true,
+    trackTag: true, lookBars: 8, presetBars: 16, intensity: 1,
+    camTile: true, camSpin: true, camInvert: true
   });
   const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const CAM = '@cam';
@@ -36,7 +44,7 @@
     for (const [key, range] of Object.entries(ranges)) fx[key] = clamp(fx[key], range[0], range[1], range[2]);
     const state = {
       type: 'state', v: 2, deckA: names[0] || '', deckB: names[1] || names[0] || '',
-      xfade: 0, blend: 2, quant: 'bar', autoBars: 8, random: true, locked: false,
+      xfade: 0, xfadeLink: false, cuePreset: true, blend: 2, quant: 'bar', autoBars: 8, random: true, locked: false,
       ...previous, ...raw, fx, sync: { ...object(previous.sync), ...object(raw.sync) }
     };
     // A complete incoming sync map can also remove a previously enabled coupling.
@@ -51,10 +59,18 @@
       : { drums: true, bass: true, melody: true, ...(typeof stems.hats === 'boolean' ? { hats: stems.hats } : {}) };
     if (!raw.v && typeof raw.preset === 'string') state.deckA = raw.preset;
     state.xfade = clamp(state.xfade, 0, 1, 0);
+    state.xfadeLink = state.xfadeLink === true;
+    state.cuePreset = state.cuePreset !== false;
     state.blend = clamp(state.blend, 0, 10, 2);
     if (!['off', 'beat', 'bar', '4bar'].includes(state.quant)) state.quant = 'bar';
     if (![0, 4, 8, 16, 32].includes(state.autoBars)) state.autoBars = 8;
     state.random = !!state.random; state.locked = !!state.locked; state.auto = !!state.auto;
+    const ac = { ...autoCfgDefault(), ...object(previous.autoCfg), ...object(raw.autoCfg) };
+    for (const k of ['presets', 'looks', 'fills', 'images', 'tags', 'trackTag', 'camTile', 'camSpin', 'camInvert']) ac[k] = ac[k] !== false;
+    ac.lookBars = [4, 8, 16, 32].includes(+ac.lookBars) ? +ac.lookBars : 8;
+    ac.presetBars = [4, 8, 16, 32].includes(+ac.presetBars) ? +ac.presetBars : 16;
+    ac.intensity = clamp(+ac.intensity, 0.2, 1.5, 1);
+    state.autoCfg = ac;
     // Song mode: lyrics on the display, and how many seconds earlier (+) or later (−) they come.
     state.lyrics = state.lyrics !== false; state.lyricOffset = clamp(+state.lyricOffset, -3, 3, 0);
     // Song mode with auto: the sung lines are sprayed onto the graffiti wall.
@@ -75,6 +91,10 @@
       for (const [key, range] of Object.entries(imgRanges)) layer[key] = clamp(layer[key], range[0], range[1], range[2]);
       layer.src = typeof layer.src === 'string' ? layer.src : '';
       layer.on = !!layer.on; layer.top = !!layer.top;
+      layer.flipX = !!layer.flipX; layer.flipY = !!layer.flipY;
+      layer.invert = !!layer.invert;
+      layer.pin = !!layer.pin; layer.oscReact = !!layer.oscReact;
+      layer.mirror = [0, 1, 2, 3].includes(Math.round(layer.mirror)) ? Math.round(layer.mirror) : 0;
       layer.m = [0, 1, 2, 3, 4, 5].includes(layer.m) ? layer.m : 0;
       return layer;
     });
@@ -98,16 +118,17 @@
   const tagMotion = ['pulse', 'drip', 'neon', 'glitch', 'rainbow', 'zoom', 'spin', 'drift', 'wave', 'trail'];
 
   // energy: drums and bass now against the last 20 s; below 0.7 is a break, above 1.15 a drop.
-  function autoPlan(bar, energy, rng = Math.random) {
+  function autoPlan(bar, energy, rng = Math.random, cfg = autoCfgDefault()) {
     const calm = energy < 0.7, hot = energy > 1.15, plan = {};
-    if (bar % 16 === 0 || (bar % 8 === 0 && hot && rng() < 0.4)) plan.preset = true;
-    if (bar % 8 === 0) plan.look = true;
-    if (bar % 16 === 0 && rng() < 0.35) plan.image = true;
-    if (bar % 16 === 8 && rng() < 0.4) plan.tag = true;
+    const pBars = cfg.presetBars || 16, lBars = cfg.lookBars || 8, intense = cfg.intensity ?? 1;
+    if (bar % pBars === 0 || (bar % Math.max(4, pBars / 2) === 0 && hot && rng() < 0.4 * intense)) plan.preset = true;
+    if (bar % lBars === 0) plan.look = true;
+    if (bar % 16 === 0 && rng() < 0.35 * intense) plan.image = true;
+    if (bar % 16 === 8 && rng() < 0.4 * intense) plan.tag = true;
     if (calm) return plan;
-    if (bar % 4 === 3 && rng() < (hot ? 0.8 : 0.5)) plan.fill = pick(fills, rng);
-    if (bar % 8 === 0 && hot && rng() < 0.5) plan.section = pick(sections, rng);
-    if (bar % 8 === 0 && hot && rng() < 0.4) plan.shot = pick(['zoom', 'spin', 'flash'], rng);
+    if (bar % 4 === 3 && rng() < (hot ? 0.8 : 0.5) * intense) plan.fill = pick(fills, rng);
+    if (bar % 8 === 0 && hot && rng() < 0.5 * intense) plan.section = pick(sections, rng);
+    if (bar % 8 === 0 && hot && rng() < 0.4 * intense) plan.shot = pick(['zoom', 'spin', 'flash'], rng);
     return plan;
   }
 
@@ -398,25 +419,25 @@
         this.autoBar(plan, bar * perBar, perBar, partEnergy[part] || energy, now);
         return;
       }
-      this.autoBar(first ? { look: true } : autoPlan(bar, energy, Math.random), bar * perBar, perBar, energy, now);
+      this.autoBar(first ? { look: true } : autoPlan(bar, energy, Math.random, this.state.autoCfg), bar * perBar, perBar, energy, now);
     }
 
     autoBar(plan, start, perBar, energy, now, rng = Math.random) {
-      const auto = this.auto, state = this.state;
-      if (plan.fill) auto.queue.push({ key: plan.fill[0], start: start + perBar - plan.fill[1], end: start + perBar });
-      if (plan.section) auto.queue.push({ key: plan.section[0], start, end: start + plan.section[1] });
+      const auto = this.auto, state = this.state, cfg = state.autoCfg || autoCfgDefault();
+      if (cfg.fills && plan.fill) auto.queue.push({ key: plan.fill[0], start: start + perBar - plan.fill[1], end: start + perBar });
+      if (cfg.fills && plan.section) auto.queue.push({ key: plan.section[0], start, end: start + plan.section[1] });
       const pictures = this.images.map((src, i) => src && src !== CAM ? i : -1).filter(i => i >= 0);
-      if (plan.shot && pictures.length) this.shot(pick(pictures, rng), plan.shot, now);
+      if (cfg.images && plan.shot && pictures.length) this.shot(pick(pictures, rng), plan.shot, now);
       let changed = false;
       // A new look is also a fresh frame for a moshed camera.
-      if (plan.look && this.camfx) this.camfx.refresh();
-      if (plan.look) {
-        const look = autoLook(energy, rng);
+      if (cfg.looks && plan.look && this.camfx) this.camfx.refresh();
+      if (cfg.looks && plan.look) {
+        const look = autoLook(energy * (cfg.intensity || 1), rng);
         Object.assign(state.fx, look.fx); state.sync = look.sync; this.target = { ...state.fx }; changed = true;
       }
       // An image layer comes in for 8 bars.
       if (auto.image && auto.bar >= auto.image.until) { state.img[auto.image.slot].on = false; auto.image = null; changed = true; }
-      if (plan.image && !auto.image) {
+      if (cfg.images && plan.image && !auto.image) {
         const free = pictures.filter(i => !state.img[i].on);
         if (free.length) {
           const slot = pick(free, rng);
@@ -426,13 +447,13 @@
         }
       }
       // Graffiti looks only matter once something is on the wall.
-      if (plan.tag && this.tags && this.tags.count() > 0) {
+      if (cfg.tags && plan.tag && this.tags && this.tags.count() > 0) {
         const tag = Object.fromEntries(tagModes.map(key => [key, false]));
         tag[pick(tagMotion, rng)] = true; if (rng() < 0.5) tag[pick(tagMotion, rng)] = true;
         const blend = pick(['', '', 'add', 'diff', 'melt'], rng); if (blend) tag[blend] = true;
         state.tag = tag; changed = true;
       }
-      if (plan.preset && !state.locked) { state.blend = pick([1, 2, 2, 4], rng); this.execute({ k: 'random' }, now); }
+      if (cfg.presets && plan.preset && !state.locked) { state.blend = pick([1, 2, 2, 4], rng); this.execute({ k: 'random' }, now); }
       else if (changed) this.sendState();
     }
 
@@ -591,9 +612,37 @@
       return this.song;
     }
 
+    tagTrack(artist, title, now = performance.now()) {
+      if (!this.tags || !root.VJTags || !root.VJTags.trackToStrokes) return false;
+      const strokes = root.VJTags.trackToStrokes(artist, title);
+      if (!strokes.length) return false;
+      if (this.tags.count() > 0) this.tags.trigger('wipe', now);
+      if (this.tags.add(strokes, now, { writeMs: 2200 })) {
+        this.trackWipeAt = now + 12000;
+        if (this.socket) this.socket.send({ type: 'tags', n: this.tags.count() });
+        return true;
+      }
+      return false;
+    }
+
     djay(message) {
+      this.djayState = message;
+      if (this.state && this.state.xfadeLink && Number.isFinite(message.xfade)) {
+        this.state.xfade = this.targetMix = clamp(message.xfade, 0, 1, this.targetMix);
+        this.transition = null;
+      }
       // An empty deck (djay running with nothing loaded) leaves song mode alone.
       if (!message.song || !message.song.title) return;
+      const artist = String(message.song.artist || ''), title = String(message.song.title || '');
+      this.currentTrack = { artist, title };
+      const trackKey = (artist + '\n' + title).toLowerCase();
+      if (!this.taggedTracks) this.taggedTracks = new Set();
+      const allowAutoTag = !this.state || !this.state.autoCfg || this.state.autoCfg.trackTag !== false;
+      if (!this.taggedTracks.has(trackKey)) {
+        this.taggedTracks.add(trackKey);
+        if (this.taggedTracks.size > 200) this.taggedTracks.delete(this.taggedTracks.values().next().value);
+        if (allowAutoTag && this.tagTrack) this.tagTrack(artist, title, performance.now());
+      }
       const song = this.liveSong(), drums = message.stems && message.stems.drums;
       const part = djayParts[String(message.segment || '').toLowerCase().replace(/[^a-z]/g, '')] || 'verse';
       const out = message.playing && Number.isFinite(drums) && drums < 0.05;
@@ -649,6 +698,14 @@
         }
       } else if (message.type === 'djay') {
         this.djay(message);
+      } else if (message.type === 'djay_cue') {
+        if (this.camAuto) { this.camAuto.force = true; this.camAuto.invPulse = 1; }
+        if (this.state.cuePreset && !this.state.locked) this.execute({ k: this.state.random ? 'random' : 'next' }, now);
+      } else if (message.type === 'overlay') {
+        if (message.show === true && this.currentTrack && this.currentTrack.title) this.tagTrack(this.currentTrack.artist, this.currentTrack.title, now);
+        else if (message.show === false && this.tags) { this.trackWipeAt = 0; this.tags.trigger('wipe', now); this.socket.send({ type: 'tags', n: 0 }); }
+      } else if (message.type === 'reset_track_tags') {
+        if (this.taggedTracks) this.taggedTracks.clear();
       } else if (message.type === 'lyrics' && Array.isArray(message.lines)) {
         this.liveSong().lyrics = message.lines.filter(line => line && Number.isFinite(line.t)); this.sprayed = null; this.lyricShown = null;
       } else if (message.type === 'cam') {
@@ -656,6 +713,7 @@
         if (message.on === true) this.camAsked = -Infinity;
         if (this.cam) this.cam.message(message).catch(() => {});
       } else if (message.type === 'tag') {
+        this.trackWipeAt = 0;
         const writeMs = !message.live && this.transport.playing && this.transport.bpm > 0 ? Math.round(120000 / this.transport.bpm) : undefined;
         if (this.tags && this.tags.add(message.strokes, now, { ...message, writeMs: message.writeMs || writeMs })) this.socket.send({ type: 'tags', n: this.tags.count() });
       } else if (message.type === 'trig' && ['swap', 'load', 'scene', 'next', 'prev', 'random', 'title', 'show', 'img', 'tag', 'respawn', 'iframe'].includes(message.k)) {
@@ -738,7 +796,10 @@
           const scene = Number.isInteger(message.i) && this.state.scenes[message.i];
           if (!scene) return;
           const previousMix = this.mix;
-          this.applyState({ ...this.state, ...scene, type: 'state', v: 2 });
+          const pinned = this.state.img.map(l => l.pin ? { ...l } : null);
+          const next = { ...this.state, ...scene, type: 'state', v: 2 };
+          if (Array.isArray(next.img)) next.img = next.img.map((l, idx) => pinned[idx] || l);
+          this.applyState(next);
           this.mix = previousMix; this.swap(now, this.state.xfade); break;
         }
         case 'next': case 'prev': case 'random': this.show(this.choose(message.k), now); break;
@@ -824,28 +885,76 @@
     }
 
     // Smoothed image layers for this frame, in the units PostFX expects.
-    layers(dt, time = performance.now()) {
+    layers(dt, time = performance.now(), beatPulse = 0, beat = 0) {
       const amount = 1 - Math.exp(-dt / 0.06), fade = 1 - Math.exp(-dt / 0.12);
       const bass = this.spectrum ? this.spectrum.bass : 0;
+      const kick = this.spectrum && this.spectrum.bands ? this.spectrum.bands.kick[2] : 0;
+      const beatHit = Math.max(bass, kick * 0.9, beatPulse * 0.75);
+      const dj = this.djayState;
+      const djPart = dj ? djayParts[String(dj.segment || '').toLowerCase().replace(/[^a-z]/g, '')] || 'verse' : '';
+      const djDrums = dj && dj.stems && Number.isFinite(dj.stems.drums) ? dj.stems.drums : 1;
+      const djVocals = dj && dj.stems && Number.isFinite(dj.stems.vocals) ? dj.stems.vocals : 1;
+      const djCalm = !!(dj && dj.playing && djDrums < 0.1);
+      // Automatic beat & OSC camera director: cycles fullscreen tiles, rotation, mirror, flips and invert on bars/cues/segments.
+      if (!this.camAuto) this.camAuto = { phrase: -1, part: '', tile: 2, mirror: 0, spin: 0.22, flipX: false, flipY: false, hue: 0, invPulse: 0, wob: 0, force: false };
+      const ca = this.camAuto;
+      const phrase = this.transport.playing && this.transport.bpm > 0 ? Math.floor(beat / 8) : Math.floor(time / 4000);
+      if (ca.force || phrase !== ca.phrase || (djPart && djPart !== ca.part)) {
+        ca.force = false; ca.phrase = phrase; ca.part = djPart;
+        const hot = djPart === 'chorus';
+        const r = Math.random;
+        ca.tile = djCalm ? 2 : pick(hot ? [2, 3, 4] : [2, 2, 3], r);
+        ca.mirror = djCalm ? pick([0, 1], r) : pick(hot ? [1, 2, 3, 3] : [0, 1, 2, 3], r);
+        ca.spin = djCalm ? pick([-0.08, 0, 0.08], r) : pick(hot ? [-0.45, -0.28, 0.28, 0.45] : [-0.2, -0.12, 0.12, 0.2], r);
+        ca.flipX = r() < 0.45;
+        ca.flipY = hot && r() < 0.35;
+        ca.hue = r() < 0.5 ? pick([0, 45, 120, 190, 270, 320], r) : 0;
+        ca.wob = hot ? between(0.1, 0.35, r) : between(0, 0.15, r);
+        if (hot) ca.invPulse = 1;
+      }
+      if (kick > 0.72 && !djCalm) ca.invPulse = Math.max(ca.invPulse, djPart === 'chorus' ? 1 : 0.65);
+      ca.invPulse *= Math.exp(-dt / 0.14);
       return this.state.img.map((layer, i) => {
         const now = this.layerNow[i], shot = now.shot;
         const progress = shot ? Math.max(0, Math.min(1, (time - shot.start) / shot.duration)) : 1;
         const active = shot && progress < 1;
-        const shown = layer.on || this.imgHeld[i] || active ? 1 : 0;
+        const shown = layer.on || layer.pin || this.imgHeld[i] || active ? 1 : 0;
         let scale = 1, rotation = 0, opacity = 1;
         if (active) {
           if (shot.routine === 'zoom') scale = 1 + 0.9 * (1 - progress) ** 3;
           if (shot.routine === 'spin') { scale = progress; rotation = 4 * Math.PI * progress; }
           if (shot.routine === 'flash') opacity = 0.25 + 0.75 * (0.5 + 0.5 * Math.cos(progress * 6 * Math.PI));
         } else now.shot = null;
-        for (const key of ['x', 'y', 's', 'r', 'o', 'hue', 'wob']) now[key] += (layer[key] - now[key]) * amount;
+        for (const key of ['x', 'y', 's', 'r', 'o', 'hue', 'wob', 'sx', 'sy']) now[key] += (layer[key] - now[key]) * amount;
         now.gain += (shown - now.gain) * fade;
         if (!shown && now.gain < 0.004) now.gain = 0;
+        const cfg = this.state.autoCfg || autoCfgDefault();
+        const autoCam = layer.oscReact && layer.src === CAM;
+        const effSpin = layer.spin || (autoCam && cfg.camSpin ? ca.spin : 0);
         // spin 1 = half a turn per second; without spin the extra angle unwinds.
-        now.angle = layer.spin ? now.angle + layer.spin * dt * Math.PI : now.angle % (2 * Math.PI) * (1 - amount);
+        now.angle = effSpin ? now.angle + effSpin * dt * Math.PI : now.angle % (2 * Math.PI) * (1 - amount);
+        let oscScale = 1, oscAlpha = 1, oscWob = 0;
+        if (autoCam) {
+          if (djPart === 'chorus') { oscScale = 1.15; oscWob = ca.wob * beatHit; }
+          else oscWob = ca.wob * 0.5 * beatHit;
+          if (djCalm) oscAlpha = Math.min(1, 0.4 + 0.4 * djVocals);
+        }
+        const effPulse = layer.pulse > 0 ? layer.pulse : (autoCam ? 0.45 : 0);
+        const effStretch = layer.stretchReact > 0 ? layer.stretchReact : (autoCam ? 0.35 : 0);
+        const reactAlpha = layer.alphaReact > 0 ? (1 - layer.alphaReact * 0.85) + layer.alphaReact * 0.85 * Math.min(1, beatHit * 1.5) : 1;
+        const dynSx = now.sx * (1 + effStretch * 0.65 * (kick - bass * 0.35));
+        const dynSy = now.sy * (1 + effStretch * 0.65 * (bass * 0.5 - kick * 0.35));
+        const effTile = layer.tile > 1 ? layer.tile : (autoCam && cfg.camTile ? ca.tile : 1);
+        const effMirror = layer.mirror > 0 ? layer.mirror : (autoCam ? ca.mirror : 0);
+        const effFlipX = layer.flipX || (autoCam && ca.flipX);
+        const effFlipY = layer.flipY || (autoCam && ca.flipY);
+        const effInvert = layer.invert ? 1 : (autoCam && cfg.camInvert ? ca.invPulse : 0);
+        const effHue = (now.hue + (autoCam ? ca.hue : 0)) % 360;
         return {
-          x: now.x, y: now.y, s: now.s * (1 + layer.pulse * bass) * scale, r: now.r + now.angle + rotation,
-          o: now.o * now.gain * opacity, m: layer.m, top: layer.top, tile: layer.tile, hue: now.hue, wob: now.wob,
+          x: now.x, y: now.y, s: now.s * (1 + effPulse * 1.15 * beatHit) * oscScale * scale, r: now.r + now.angle + rotation,
+          sx: dynSx, sy: dynSy, flipX: effFlipX, flipY: effFlipY, mirror: effMirror, invert: effInvert,
+          o: now.o * now.gain * opacity * reactAlpha * oscAlpha, m: layer.m, top: layer.top, tile: effTile,
+          hue: effHue, wob: Math.min(1, now.wob + oscWob),
           depth: layer.src === CAM ? layer.depth : 0
         };
       });
@@ -948,6 +1057,10 @@
       const pulse = this.transport.playing && this.transport.bpm > 0 ? (1 - (beat % 1 + 1) % 1) ** 2 : this.spectrum ? this.spectrum.bass : 0;
       // Tag movement runs on host beats while playing and at 120 BPM otherwise.
       const clock = this.transport.playing && this.transport.bpm > 0 ? beat : now / 500;
+      if (this.trackWipeAt && now >= this.trackWipeAt) {
+        this.trackWipeAt = 0;
+        if (this.tags) { this.tags.trigger('wipe', now); this.socket.send({ type: 'tags', n: 0 }); }
+      }
       const tagCanvas = this.tags && this.tags.render(now, this.state.tag, pulse, clock) ? this.tags.canvas : null;
       const tagBlend = this.state.tag.melt ? 3 : this.state.tag.diff ? 2 : this.state.tag.add ? 1 : 0;
       this.camera(now);
@@ -956,7 +1069,7 @@
       this.stutterStep = this.held.stutter ? sixteenth : null;
       if (this.fx) {
         this.fx.render(sourceA, sourceB, {
-          ...this.frameFX, mix: this.mix, tag: tagCanvas, tagBlend, layers: this.layers(dt, now), touch: this.touch, time: now / 1000 % 3600, kaleido: this.held.kaleido ? 6 : Math.round(this.frameFX.kaleido),
+          ...this.frameFX, mix: this.mix, tag: tagCanvas, tagBlend, layers: this.layers(dt, now, pulse, beat), touch: this.touch, time: now / 1000 % 3600, kaleido: this.held.kaleido ? 6 : Math.round(this.frameFX.kaleido),
           mirror: this.held.mirror ? 3 : Math.round(this.frameFX.mirror),
           invert: this.held.invert ? 1 : 0, black: this.held.black ? 1 : 0,
           // The tear pattern changes on every half beat.
