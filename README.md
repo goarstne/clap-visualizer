@@ -80,11 +80,6 @@ For the stream, **`overlay.html`** is a transparent 1920×1080 OBS browser sourc
 </tr>
 </table>
 
-**Picture layouts and looks** from the 🖼 page, shown with the public-domain demo pictures:
-
-<img src="docs/shots/pictures-layouts.jpg" alt="Eight picture layouts" width="900">
-<img src="docs/shots/pictures-looks.jpg" alt="Eight picture looks" width="900">
-
 **Depth parallax** turns a flat picture into a small 3D scene, here the Pillars of Creation (public domain):
 
 <img src="docs/shots/depth-parallax.gif" alt="Depth parallax on a Hubble picture" width="560">
@@ -116,10 +111,6 @@ Everything is played from a tablet (or any browser). Landscape iPad is the main 
 <tr>
 <td width="50%"><img src="docs/shots/remote-dj.jpg" alt="DJ page"><br><sub><b>🎧 DJ</b>: djay Pro track, tempo, song part, stems, lyrics</sub></td>
 <td width="50%"><img src="docs/shots/remote-auto.jpg" alt="Auto director settings"><br><sub><b>🤖 Auto</b>: the director's looks, fills and pools</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/shots/remote-pictures.jpg" alt="Pictures page"><br><sub><b>🖼 Pictures</b>: gallery, slots, eight layouts, eight looks and the picture auto</sub></td>
-<td width="50%"><img src="docs/shots/remote-picture-auto.jpg" alt="Picture auto settings"><br><sub><b>⚙ Auto page</b>: which layouts and looks the picture auto may use</sub></td>
 </tr>
 </table>
 
