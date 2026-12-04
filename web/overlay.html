@@ -29,6 +29,12 @@
     const text = (id, value) => { document.getElementById(id).textContent = value; };
     let track = '', hide;
     new VisualizerSocket({ role: 'remote', onMessage: m => {
+      // The DJ page of the remote can bring the title up by hand or take it away.
+      if (m && m.type === 'overlay') {
+        clearTimeout(hide); card.classList.toggle('on', !!m.show);
+        if (m.show && !always) hide = setTimeout(() => card.classList.remove('on'), 10000);
+        return;
+      }
       if (!m || m.type !== 'djay' || !m.song) return;
       const { title, artist } = m.song, meta = [m.bpm ? Math.round(m.bpm) + ' BPM' : '', m.segment].filter(Boolean).join(' · ');
       text('meta', meta);

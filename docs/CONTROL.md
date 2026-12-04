@@ -67,6 +67,10 @@ Momentary keys use 1 on press, 0 on release:
 
 Displays clear momentary states on disconnect. The remote releases on pointer cancellation, blur and visibility changes.
 
+## Pages of the remote
+
+`remote.html` has three more views next to Canvas and Perform, one at a time: `📷` (`#pg-cam`), `🚀` (`#pg-fractal`) and `🎧` (`#pg-dj`). They only show and set what the small controls already do: the camera page edits `mosh`, `vhs`, `glitch` and `depth` of the image slot that shows the camera (`camSlot()`), starts and stops the device camera and sends the moment `m.cmosh` (held on the big pad or kept on) and `trig iframe`; the fractal page sets `flight`, `flightSpeed`, `quant`, sends `trig respawn` and `trig show` for the three fractals; the DJ page shows the last `djay` message of `tools/djay-bridge.js`, sets `auto`, `lyrics`, `lyricTags`, `lyricOffset` and sends `{"type":"overlay","show":true|false}` to `overlay.html` (title up for 10 s, or away). A `lyrics` message from the bridge also fills the spray queue of the graffiti wall.
+
 ## Camera mosh
 
 The three faders above work on the camera picture of every camera slot (the largest value counts) and need WebGL2 float targets for the mosh (without them VHS and glitch still work). The moment `m.cmosh` (pad **CAM MOSH**) moshes while held, whatever the fader says: no refresh, bigger vectors. The trigger `{"type":"trig","k":"iframe","q":"off"}` (pad **I-FRAME**, pending key `iframe`) brings the live frame back everywhere at once; a new Auto look sends it too. One run per camera frame (`requestVideoFrameCallback`), so a 30 fps camera under a 60 fps page does not show a frame twice.
