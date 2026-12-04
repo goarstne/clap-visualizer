@@ -258,9 +258,9 @@ body.perform-on main, body.perform-on #tagview { display: none; }
 #pad-tip b { display: block; font-size: 13px; margin-bottom: 2px; }
 
 /* PAGES (camera, fractal, DJ): big targets for the iPad, same state and messages as the small controls. */
-.page { flex: 1; min-height: 0; display: none; padding: 8px; gap: 8px; overflow-y: auto; align-content: start; -webkit-overflow-scrolling: touch; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-body.cam-on #pg-cam, body.fractal-on #pg-fractal, body.dj-on #pg-dj, body.autocfg-on #pg-autocfg { display: grid; }
-body.cam-on main, body.fractal-on main, body.dj-on main, body.autocfg-on main { display: none; }
+.page { flex: 1; min-height: 0; display: none; padding: 8px; gap: 8px; overflow-y: auto; align-content: start; grid-auto-rows: max-content; -webkit-overflow-scrolling: touch; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.cam-on #pg-cam, body.fractal-on #pg-fractal, body.dj-on #pg-dj, body.autocfg-on #pg-autocfg, body.pics-on #pg-pics { display: grid; }
+body.cam-on main, body.fractal-on main, body.dj-on main, body.autocfg-on main, body.pics-on main { display: none; }
 @media (max-width: 760px) { .page { grid-template-columns: minmax(0, 1fr); } }
 .page .card-header { font-size: 13px; padding: 8px 10px; }
 .page .card-body { gap: 10px; padding: 10px; overflow: visible; }
@@ -268,6 +268,24 @@ body.cam-on main, body.fractal-on main, body.dj-on main, body.autocfg-on main { 
 .page button, .page .big { min-height: 60px; font-size: 16px; font-weight: bold; border-radius: 10px; padding: 0 10px; }
 .page .hint { font-size: 13px; color: var(--text-muted); line-height: 1.4; }
 .page .hint.warn { color: var(--warn); }
+/* Pictures page */
+.pc-slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.page .pc-slot { position: relative; display: block; width: 100%; min-height: 0; aspect-ratio: 4 / 3; padding: 0; background: #111 center/cover; border: 2px solid var(--card-border); border-radius: 8px; overflow: hidden; }
+.pc-slot.on { border-color: var(--accent); }
+.pc-slot.sel { box-shadow: 0 0 0 2px #fff; }
+.pc-slot:not(.on) { filter: grayscale(0.8) brightness(0.55); }
+.pc-slotw, .pc-picw { position: relative; }
+.pc-slot b { position: absolute; left: 4px; top: 2px; font-size: 13px; text-shadow: 0 1px 3px #000; }
+.page .pc-pow { position: absolute; right: 2px; bottom: 2px; min-height: 0; width: 36px; height: 36px; padding: 0; font-size: 17px; border-radius: 50%; background: #000b; border: 1px solid #fff5; }
+.page .pc-pow.on { background: var(--accent); color: #000; }
+.pc-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.page .pc-pic { position: relative; display: block; width: 100%; min-height: 0; aspect-ratio: 4 / 3; padding: 0; background: #111 center/cover; border: 2px solid var(--card-border); border-radius: 8px; overflow: hidden; }
+.pc-picw.used .pc-pic { border-color: var(--accent); }
+.page .pc-star { position: absolute; right: 0; top: 0; min-height: 0; width: 44px; height: 44px; padding: 0; font-size: 22px; background: transparent; border: 0; text-shadow: 0 1px 3px #000; opacity: 0.4; }
+.pc-picw.in .pc-star { opacity: 1; color: #facc15; }
+.pc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.page .pc-grid button { min-height: 64px; font-size: 14px; padding: 0 4px; }
+@media (max-width: 760px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .big-row { display: flex; flex-direction: column; gap: 4px; }
@@ -311,6 +329,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
       <button id="sw-cam" class="sw ico" aria-label="Camera page" title="Camera page: datamosh, VHS, glitch"><span>📷</span></button>
       <button id="sw-fractal" class="sw ico" aria-label="Fractal page" title="Fractal page: autopilot and the 3D fractals"><span>🚀</span></button>
       <button id="sw-dj" class="sw ico" aria-label="DJ page" title="DJ page: what is on air, lyrics, title for OBS"><span>🎧</span></button>
+      <button id="sw-pics" class="sw ico" aria-label="Pictures page" title="Bilder-Seite: Galerie, Layouts, Looks und Bilder-Auto"><span>🖼</span></button>
       <button id="sw-autocfg" class="sw ico" aria-label="Auto config page" title="Auto-Modus konfigurieren: Taktung, Intensität, erlaubte Effekte & Kamera-Auto"><span>⚙</span></button>
       <div class="stems">
         <button id="stem-all" class="stem-btn active" title="Enable all stems">All</button>
@@ -644,6 +663,56 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
         <div class="seg" id="ac-pool"></div>
       </div>
     </div>
+    <div class="card wide">
+      <div class="card-header"><span>🖼 Bilder-Auto</span><span id="ac-pic-state"></span></div>
+      <div class="card-body">
+        <div class="seg" id="ac-pic-toggles"></div>
+        <div class="big-lbl"><span>Erlaubte Layouts</span></div>
+        <div class="pc-grid" id="ac-pic-layouts"></div>
+        <div class="big-lbl"><span>Erlaubte Looks</span></div>
+        <div class="pc-grid" id="ac-pic-looks"></div>
+        <div class="seg"><button id="ac-pic-reset">↺ Bilder-Auto zurücksetzen</button><button id="ac-pic-pool-all">★ Alle Bilder erlauben</button></div>
+        <div class="hint">Takt und Anzahl stellst du auf der 🖼-Seite ein. Das Bilder-Auto läuft auch ohne den 🤖 Auto-Modus; ist es an, lässt der 🤖 Auto-Modus die Bilder in Ruhe.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pg-pics" class="page">
+    <div class="card">
+      <div class="card-header"><span>🖼 Bilder-Auto</span><span id="pc-state"></span></div>
+      <div class="card-body">
+        <button id="pc-auto" style="min-height:84px;font-size:20px">🖼 Bilder-Auto</button>
+        <div class="big-lbl"><span>Neue Komposition alle … Takte</span></div>
+        <div class="seg" id="pc-bars"></div>
+        <div class="big-lbl"><span>Bilder gleichzeitig</span></div>
+        <div class="seg" id="pc-count"></div>
+        <div class="seg"><button id="pc-next">⏭ Neu mischen</button><button id="pc-clear">⏹ Alle aus</button></div>
+        <button id="pc-config">⚙ Bilder-Auto konfigurieren …</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span>Slots</span><span id="pc-sel"></span></div>
+      <div class="card-body">
+        <div class="pc-slots" id="pc-slots"></div>
+        <div id="pc-faders"></div>
+        <div class="hint">Slot antippen = auswählen, ⏻ = an/aus. Ein Bild aus der Galerie landet im ausgewählten Slot.</div>
+      </div>
+    </div>
+    <div class="card wide">
+      <div class="card-header"><span>Galerie</span><span id="pc-count-txt"></span></div>
+      <div class="card-body">
+        <div class="pc-gallery" id="pc-gallery"></div>
+        <div class="hint">Antippen legt das Bild in den ausgewählten Slot und schaltet ihn an. ★ = darf im Bilder-Auto vorkommen (alle ★ = alle Bilder).</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span>Layouts</span><span>aus den angeschalteten Slots</span></div>
+      <div class="card-body"><div class="pc-grid" id="pc-layouts"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span>Looks</span><span>Bewegung &amp; Mischung</span></div>
+      <div class="card-body"><div class="pc-grid" id="pc-looks"></div></div>
+    </div>
   </section>
 
   <div id="pad-tip"></div>
@@ -696,7 +765,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     { key: 'treb', label: 'Highs', min: 0, max: 3, def: 1, step: 0.05 }
   ];
 
-  const IMG_DEFAULT = { src:'', on:false, x:0, y:0, s:0.6, r:0, o:1, m:0, pulse:0, spin:0, top:false, tile:1, hue:0, wob:0, depth:0, sx:1, sy:1, alphaReact:0, stretchReact:0, mirror:0, flipX:false, flipY:false, invert:false, pin:false, oscReact:false, mosh:0, vhs:0, glitch:0 };
+  const IMG_DEFAULT = { src:'', on:false, x:0, y:0, s:0.6, r:0, o:1, m:0, pulse:0, spin:0, top:false, tile:1, hue:0, wob:0, depth:0, sx:1, sy:1, alphaReact:0, stretchReact:0, mirror:0, flipX:false, flipY:false, invert:false, pin:false, oscReact:false, mosh:0, vhs:0, glitch:0, par:0, parMode:0 };
   const IMG_MODES = ['Normal','Add','Screen','Mult.','Diff.','Luma'];
   const IMG_DEFS = [
     { key:'o', label:'Opacity', min:0, max:1, def:1, step:0.01 },
@@ -710,7 +779,9 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     { key:'depth', label:'Cam depth cut', min:0, max:1, def:0, step:0.01 },
     { key:'mosh', label:'Cam datamosh', min:0, max:1, def:0, step:0.01 },
     { key:'vhs', label:'Cam VHS', min:0, max:1, def:0, step:0.01 },
-    { key:'glitch', label:'Cam glitch', min:0, max:1, def:0, step:0.01 }
+    { key:'glitch', label:'Cam glitch', min:0, max:1, def:0, step:0.01 },
+    { key:'par', label:'Depth parallax', min:0, max:1, def:0, step:0.01 },
+    { key:'parMode', label:'Parallax 0 orbit · 1 sway · 2 nod · 3 beat', min:0, max:3, def:0, step:1 }
   ];
   const IMG_PADS = [['r','s'], ['hue','wob']];
   const STAGE_ASPECT = 16/9;
@@ -723,6 +794,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
       xfade:0, xfadeLink:false, cuePreset:true, blend:2, quant:'bar', autoBars:8, random:true, locked:false,
       autoCfg:{ presets:true, looks:true, fills:true, images:true, tags:true, trackTag:true, lookBars:8, presetBars:16, intensity:1, camTile:true, camSpin:true, camInvert:true },
       fx:fx, sync:{}, scenes:Array(8).fill(null), pool:'all', favs:[],
+      picAuto:{ on:false, bars:4, count:3, layouts:[], moods:[], pool:[], looks:true, flourish:true, parallax:true, shuffle:true },
       img:Array.from({length:5}, ()=>({...IMG_DEFAULT})),
       stems: {drums:true, bass:true, melody:true, hats:true}, flight:false, flightSpeed:1,
       tag: {pulse:false, drip:false, neon:false, glitch:false, rainbow:false, zoom:false, spin:false, drift:false, wave:false, trail:false, add:false, diff:false, melt:false}
@@ -744,6 +816,8 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     out.scenes = Array.isArray(s.scenes) && s.scenes.length === 8 ? [...s.scenes] : [...def.scenes];
     out.pool = ['all','milk','viz','favs'].includes(s.pool) ? s.pool : 'all';
     out.favs = Array.isArray(s.favs) ? s.favs : [];
+    out.picAuto = {...def.picAuto, ...((s.picAuto && typeof s.picAuto === 'object') ? s.picAuto : {})};
+    for(const k of ['layouts','moods','pool']) if(!Array.isArray(out.picAuto[k])) out.picAuto[k] = [];
     out.img = def.img.map((lyr,i)=>({...lyr, ...((Array.isArray(s.img)&&s.img[i])||{})}));
     if(!s.stems || typeof s.stems !== 'object') out.stems = {...def.stems};
     else out.stems = {
@@ -1115,6 +1189,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     el('btn-i-hold').textContent = imgHold ? 'Hold' : 'Latch';
     el('img-hint').textContent = lightMode ? 'Light: up to 3 fingers paint light and ripples into the picture'
       : '1 finger moves · 2 fingers zoom/rotate · double tap centres';
+    if(pagesReady) renderPics();
   }
 
   fetch('pictures/index.json').then(r=>r.ok?r.json():[]).then(l=>{pics=Array.isArray(l)?l:[]; renderImgUI();}).catch(()=>{});
@@ -1587,7 +1662,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
   document.addEventListener('visibilitychange', () => { if(document.hidden) padRelease(); });
   function setView(view) {
     const was = document.body.classList.contains('perform-on');
-    for(const v of ['canvas', 'perform', 'cam', 'fractal', 'dj', 'autocfg']) { document.body.classList.toggle(v + '-on', v === view); el('sw-' + v).classList.toggle('active', v === view); }
+    for(const v of ['canvas', 'perform', 'cam', 'fractal', 'dj', 'autocfg', 'pics']) { document.body.classList.toggle(v + '-on', v === view); el('sw-' + v).classList.toggle('active', v === view); }
     if(view === 'canvas') { fitTagCanvas(); queueTagDraw(); }
     if(was && view !== 'perform') padRelease();
     if(view === 'perform' && !was) {
@@ -1736,6 +1811,88 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
   const acCamBtns = AC_CAM.map(([k, lbl]) => segBtn(el('ac-cam-toggles'), lbl, () => acMut(c => { c[k] = c[k] === false; }), k));
   const acPoolBtns = [['all','All'],['milk','Milk'],['viz','◆ Shader'],['favs','★ Favs']].map(([p, lbl]) => segBtn(el('ac-pool'), lbl, () => { state.pool = p; socket.sendState(state); renderState(); }, p));
 
+  // -- Pictures page: gallery, layouts, looks and the picture auto (the display runs it, see Engine.picAutoTick).
+  const PIC_LAYOUT_BTNS = [['solo','▣ Vollbild'],['duo','◫ Duo'],['triptych','☷ Triptychon'],['quad','⊞ Quad'],['cascade','◢ Kaskade'],['pile','🗂 Stapel'],['tunnel','◎ Tunnel'],['burst','✸ Burst']];
+  const PIC_LOOK_BTNS = [['clean','○ Clean'],['pulse','💓 Puls'],['kaleido','❖ Kaleido'],['dream','☁ Traum'],['depth','🧊 Tiefe 3D'],['ghost','👻 Geist'],['glitch','⚡ Glitch'],['neon','🌈 Neon']];
+  const PIC_AUTO_DEFAULT = { on:false, bars:4, count:3, layouts:[], moods:[], pool:[], looks:true, flourish:true, parallax:true, shuffle:true };
+  const ensurePic = () => state.picAuto || (state.picAuto = { ...PIC_AUTO_DEFAULT });
+  const paMut = fn => { fn(ensurePic()); socket.sendState(state); renderState(); };
+  onTap(el('pc-auto'), () => paMut(p => { p.on = !p.on; }));
+  [1,2,4,8,16].forEach(b => segBtn(el('pc-bars'), b + (b === 1 ? ' Takt' : ' Takte'), () => paMut(p => { p.bars = b; }), b));
+  [1,2,3,4,5].forEach(n => segBtn(el('pc-count'), String(n), () => paMut(p => { p.count = n; }), n));
+  onTap(el('pc-next'), () => { socket.send({type:'pic', op:'next'}); showToast('🖼 Neue Komposition'); });
+  onTap(el('pc-clear'), () => socket.send({type:'pic', op:'clear'}));
+  onTap(el('pc-config'), () => setView('autocfg'));
+  PIC_LAYOUT_BTNS.forEach(([id, l]) => segBtn(el('pc-layouts'), l, () => { socket.send({type:'pic', op:'layout', id}); showToast('Layout: ' + l); }, id));
+  PIC_LOOK_BTNS.forEach(([id, l]) => segBtn(el('pc-looks'), l, () => { socket.send({type:'pic', op:'look', id}); showToast('Look: ' + l); }, id));
+  const pcSlotEls = [0,1,2,3,4].map(i => {
+    const w = document.createElement('div'); w.className = 'pc-slotw';
+    w.innerHTML = `<button class="pc-slot"><b>${i + 1}</b></button><button class="pc-pow" aria-label="Slot ${i + 1} an/aus">⏻</button>`;
+    onTap(w.children[0], () => { imgSel = i; renderImgUI(); });
+    onTap(w.children[1], () => { imgSel = i; state.img[i].on = !state.img[i].on; socket.sendState(state); renderImgUI(); });
+    el('pc-slots').appendChild(w); return w;
+  });
+  const pcFad = {}, PC_FADERS = [['s','Größe',0.05,4,0.6],['o','Deckkraft',0,1,1],['pulse','Beat-Puls',0,1,0],['par','Tiefen-Parallax',0,1,0]];
+  PC_FADERS.forEach(([k, label, mn, mx, def]) => {
+    pcFad[k] = hFader(bigRow(el('pc-faders'), label, 'pc-v-' + k), { min:mn, max:mx, step:0.01, default:def, value:def,
+      onInput: v => { state.img[imgSel][k] = v; queueCtl(`img.${imgSel}.${k}`, v); el('pc-v-' + k).textContent = v.toFixed(2); },
+      onChange: v => { state.img[imgSel][k] = v; socket.sendState(state); renderImgUI(); } });
+  });
+  // Allowed layouts / looks: an empty list means everything, so the buttons show all lit; the last lit one cannot go off.
+  const allowToggle = (field, ids) => id => paMut(p => {
+    const cur = p[field].length ? p[field].slice() : ids.slice(), at = cur.indexOf(id);
+    if(at >= 0) { if(cur.length === 1) return; cur.splice(at, 1); } else cur.push(id);
+    p[field] = cur.length === ids.length ? [] : cur;
+  });
+  const PA_TOGGLES = [['looks','✨ Looks anwenden'],['flourish','💥 Übergangs-Effekt'],['parallax','🧊 Tiefen-Parallax'],['shuffle','🔀 Zufällig mischen']];
+  const acPicToggleBtns = PA_TOGGLES.map(([k, l]) => segBtn(el('ac-pic-toggles'), l, () => paMut(p => { p[k] = p[k] === false; }), k));
+  const layoutIds = PIC_LAYOUT_BTNS.map(x => x[0]), lookIds = PIC_LOOK_BTNS.map(x => x[0]);
+  const acPicLayoutBtns = PIC_LAYOUT_BTNS.map(([id, l]) => segBtn(el('ac-pic-layouts'), l, () => allowToggle('layouts', layoutIds)(id), id));
+  const acPicLookBtns = PIC_LOOK_BTNS.map(([id, l]) => segBtn(el('ac-pic-looks'), l, () => allowToggle('moods', lookIds)(id), id));
+  onTap(el('ac-pic-reset'), () => paMut(p => Object.assign(p, { ...PIC_AUTO_DEFAULT, on: p.on })));
+  onTap(el('ac-pic-pool-all'), () => paMut(p => { p.pool = []; }));
+  let pcGalleryKey = '';
+  function renderPics() {
+    if(!pagesReady) return;
+    const pa = ensurePic(), on = !!pa.on;
+    el('pc-auto').textContent = on ? '🖼 Bilder-Auto ist AN' : '🖼 Bilder-Auto ist aus'; el('pc-auto').classList.toggle('active', on);
+    el('pc-state').textContent = on ? `${pa.bars} Takt${pa.bars > 1 ? 'e' : ''} · ${pa.count} Bild${pa.count > 1 ? 'er' : ''}` : 'aus';
+    el('ac-pic-state').textContent = el('pc-state').textContent;
+    el('pc-bars').querySelectorAll('button').forEach(b => b.classList.toggle('active', +b.dataset.v === pa.bars));
+    el('pc-count').querySelectorAll('button').forEach(b => b.classList.toggle('active', +b.dataset.v === pa.count));
+    pcSlotEls.forEach((w, i) => {
+      const ly = state.img[i], slot = w.children[0];
+      slot.style.backgroundImage = imgBg(imgSrc(i)); slot.classList.toggle('on', ly.on); slot.classList.toggle('sel', i === imgSel);
+      w.children[1].classList.toggle('on', ly.on);
+    });
+    el('pc-sel').textContent = 'Slot ' + (imgSel + 1) + (state.img[imgSel].src === CAM ? ' · Kamera' : '');
+    for(const [k] of PC_FADERS) { const v = state.img[imgSel][k]; if(!pcFad[k].isInteracting) pcFad[k].setValue(v); el('pc-v-' + k).textContent = (+v).toFixed(2); }
+    const key = pics.join('|');
+    if(key !== pcGalleryKey) {
+      pcGalleryKey = key; el('pc-gallery').textContent = '';
+      pics.forEach(name => {
+        const w = document.createElement('div'); w.className = 'pc-picw'; w.dataset.name = name;
+        w.innerHTML = '<button class="pc-pic" aria-label="Bild einem Slot zuweisen"></button><button class="pc-star" aria-label="Im Bilder-Auto erlauben">★</button>';
+        w.children[0].style.backgroundImage = imgBg(name);
+        onTap(w.children[0], () => { Object.assign(state.img[imgSel], { src: name, on: true }); socket.sendState(state); renderImgUI(); showToast(`Slot ${imgSel + 1}: ${name}`); });
+        onTap(w.children[1], () => paMut(p => {
+          const cur = p.pool.length ? p.pool.slice() : pics.slice(), at = cur.indexOf(name);
+          if(at >= 0) { if(cur.length === 1) return; cur.splice(at, 1); } else cur.push(name);
+          p.pool = cur.length === pics.length ? [] : cur;
+        }));
+        el('pc-gallery').appendChild(w);
+      });
+    }
+    const shown = new Set(state.img.map((ly, i) => ly.on ? imgSrc(i) : null));
+    el('pc-gallery').querySelectorAll('.pc-picw').forEach(w => {
+      w.classList.toggle('in', !pa.pool.length || pa.pool.includes(w.dataset.name)); w.classList.toggle('used', shown.has(w.dataset.name));
+    });
+    el('pc-count-txt').textContent = pics.length ? `${pics.length} Bilder · ${pa.pool.length ? pa.pool.length + ' im Auto' : 'alle im Auto'}` : 'keine Bilder in pictures/';
+    acPicToggleBtns.forEach(b => b.classList.toggle('active', pa[b.dataset.v] !== false));
+    acPicLayoutBtns.forEach(b => b.classList.toggle('active', !pa.layouts.length || pa.layouts.includes(b.dataset.v)));
+    acPicLookBtns.forEach(b => b.classList.toggle('active', !pa.moods.length || pa.moods.includes(b.dataset.v)));
+  }
+
   function renderPages() {
     if(!pagesReady) return;
     const i = camSlot(), ly = i >= 0 ? state.img[i] : null;
@@ -1786,7 +1943,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     acPoolBtns.forEach(b => b.classList.toggle('active', b.dataset.v === state.pool));
     el('ac-lock').textContent = state.locked ? '🔒 Preset Locked' : '🔓 Preset Open'; el('ac-lock').classList.toggle('active', !!state.locked);
   }
-  ['cam', 'fractal', 'dj', 'autocfg'].forEach(v => onTap(el('sw-' + v), () => setView(document.body.classList.contains(v + '-on') ? '' : v)));
+  ['cam', 'fractal', 'dj', 'autocfg', 'pics'].forEach(v => onTap(el('sw-' + v), () => setView(document.body.classList.contains(v + '-on') ? '' : v)));
   pagesReady = true;
   onTap(el('btn-xfade-link'), () => {
     state.xfadeLink = !state.xfadeLink;

@@ -78,6 +78,7 @@
     'uniform vec4 uLayB[5];\n' +  // rotation, opacity, blend mode, 1 = on top of the chain
     'uniform vec4 uLayC[5];\n' +  // tiles, hue shift (degrees), wobble, depth cut
     'uniform vec4 uLayD[5];\n' +  // flipX, flipY, mirror (0..3), invert (0..1)
+    'uniform vec4 uLayE[5];\n' +  // depth parallax: strength, view x, view y, 1 = depth from the camera map
     'uniform vec3 uTouch[3];\n' + // x, y (uv), strength
     'uniform sampler2D uTag;\n' +
     'uniform float uTagOn;\n' +
@@ -103,7 +104,26 @@
     '  vec3 k = vec3(0.57735);\n' +
     '  return c * cs + cross(k, c) * sn + k * dot(k, c) * (1.0 - cs);\n' +
     '}\n' +
-    'vec3 layer(vec3 c, sampler2D img, vec4 a, vec4 b, vec4 e, vec4 d, vec2 uv) {\n' +
+    'float depthAt(sampler2D img, vec2 q, float cam) {\n' +
+    '  return cam > 0.5 ? texture(uDepth, q).r : texture(img, q).a;\n' + // pictures carry their depth in alpha (engine.js)
+    '}\n' +
+    // Depth parallax: a short ray march through the depth map, as if the camera moved by f.yz. The near plane
+    // sits still, the background slides; the mid plane is the pivot so the picture does not drift away.
+    'vec2 parallax(sampler2D img, vec2 q, vec4 f) {\n' +
+    '  q = (q - 0.5) * (1.0 - 0.12 * f.x) + 0.5;\n' +
+    '  vec2 dq = f.yz * f.x * 0.009;\n' +
+    '  float cur = 0.0;\n' +
+    '  float h = depthAt(img, q, f.w);\n' +
+    '  vec2 p = q;\n' +
+    '  for (int i = 0; i < 10; i++) {\n' +
+    '    if (cur >= 1.0 - h) break;\n' +
+    '    p -= dq;\n' +
+    '    cur += 0.1;\n' +
+    '    h = depthAt(img, p, f.w);\n' +
+    '  }\n' +
+    '  return clamp(p + dq * 5.0, 0.0, 1.0);\n' +
+    '}\n' +
+    'vec3 layer(vec3 c, sampler2D img, vec4 a, vec4 b, vec4 e, vec4 d, vec4 f, vec2 uv) {\n' +
     '  if (b.y <= 0.0) return c;\n' +
     '  vec2 q = (uv - a.xy) * vec2(uAspect, 1.0);\n' +
     '  float cs = cos(b.x);\n' +
@@ -115,6 +135,7 @@
     '  if (d.y > 0.5) q.y = 1.0 - q.y;\n' +
     '  if ((d.z > 0.5 && d.z < 1.5) || d.z > 2.5) { if (q.x > 0.5) q.x = 1.0 - q.x; }\n' +
     '  if (d.z > 1.5) { if (q.y > 0.5) q.y = 1.0 - q.y; }\n' +
+    '  if (f.x > 0.0) q = parallax(img, q, f);\n' +
     '  q += e.z * 0.04 * vec2(sin(q.y * 12.0 + uTime * 3.0), cos(q.x * 12.0 + uTime * 2.6));\n' +
     '  if (e.z > 0.0) q = fract(q);\n' +
     '  vec3 t = texture(img, q).rgb;\n' +
@@ -129,11 +150,11 @@
     '  return mix(c, t, b.y * smoothstep(0.08, 0.45, dot(t, LUMA)));\n' +     // luma key
     '}\n' +
     'vec3 layers(vec3 c, vec2 uv, float top) {\n' +
-    '  if (uLayB[0].w == top) c = layer(c, uImg0, uLayA[0], uLayB[0], uLayC[0], uLayD[0], uv);\n' +
-    '  if (uLayB[1].w == top) c = layer(c, uImg1, uLayA[1], uLayB[1], uLayC[1], uLayD[1], uv);\n' +
-    '  if (uLayB[2].w == top) c = layer(c, uImg2, uLayA[2], uLayB[2], uLayC[2], uLayD[2], uv);\n' +
-    '  if (uLayB[3].w == top) c = layer(c, uImg3, uLayA[3], uLayB[3], uLayC[3], uLayD[3], uv);\n' +
-    '  if (uLayB[4].w == top) c = layer(c, uImg4, uLayA[4], uLayB[4], uLayC[4], uLayD[4], uv);\n' +
+    '  if (uLayB[0].w == top) c = layer(c, uImg0, uLayA[0], uLayB[0], uLayC[0], uLayD[0], uLayE[0], uv);\n' +
+    '  if (uLayB[1].w == top) c = layer(c, uImg1, uLayA[1], uLayB[1], uLayC[1], uLayD[1], uLayE[1], uv);\n' +
+    '  if (uLayB[2].w == top) c = layer(c, uImg2, uLayA[2], uLayB[2], uLayC[2], uLayD[2], uLayE[2], uv);\n' +
+    '  if (uLayB[3].w == top) c = layer(c, uImg3, uLayA[3], uLayB[3], uLayC[3], uLayD[3], uLayE[3], uv);\n' +
+    '  if (uLayB[4].w == top) c = layer(c, uImg4, uLayA[4], uLayB[4], uLayC[4], uLayD[4], uLayE[4], uv);\n' +
     '  return c;\n' +
     '}\n' +
     'vec2 coord(vec2 uv) {\n' +
@@ -277,7 +298,7 @@
 
   var UNIFORMS = ['uSrcA', 'uSrcB', 'uPrev', 'uMix', 'uHue', 'uSat', 'uBright',
     'uContrast', 'uInvert', 'uKaleido', 'uMirror', 'uTrails', 'uRgb', 'uFlash',
-    'uBlack', 'uAspect', 'uTime', 'uLayA', 'uLayB', 'uLayC', 'uLayD', 'uTouch', 'uTagOn',
+    'uBlack', 'uAspect', 'uTime', 'uLayA', 'uLayB', 'uLayC', 'uLayD', 'uLayE', 'uTouch', 'uTagOn',
     'uGlitch', 'uEdges', 'uTunnel', 'uHold', 'uPixel', 'uVortex', 'uShock', 'uThermal'];
 
   var LAYERS = 5, TOUCHES = 3, IMAGE_UNIT = 3, TAG_UNIT = IMAGE_UNIT + LAYERS, DEPTH_UNIT = TAG_UNIT + 1;
@@ -341,6 +362,7 @@
     this.layB = new Float32Array(LAYERS * 4);
     this.layC = new Float32Array(LAYERS * 4);
     this.layD = new Float32Array(LAYERS * 4);
+    this.layE = new Float32Array(LAYERS * 4);
     this.touch = new Float32Array(TOUCHES * 3);
     this.fb = [null, null];
     this.fbTex = [null, null];
@@ -595,6 +617,8 @@
         shown ? l.wob || 0 : 0, shown ? l.depth || 0 : 0], i * 4);
       this.layD.set([shown && l.flipX ? 1 : 0, shown && l.flipY ? 1 : 0,
         shown ? clamp(Math.round(l.mirror || 0), 0, 3) : 0, shown ? clamp01(l.invert || 0) : 0], i * 4);
+      this.layE.set([shown ? clamp01(l.par || 0) : 0, shown ? clamp(l.parX || 0, -1.5, 1.5) : 0,
+        shown ? clamp(l.parY || 0, -1.5, 1.5) : 0, shown && l.cam ? 1 : 0], i * 4);
     }
     for (var j = 0; j < TOUCHES; j++) {
       var t = touch[j];
@@ -604,6 +628,7 @@
     gl.uniform4fv(u.uLayB, this.layB);
     gl.uniform4fv(u.uLayC, this.layC);
     gl.uniform4fv(u.uLayD, this.layD);
+    gl.uniform4fv(u.uLayE, this.layE);
     gl.uniform3fv(u.uTouch, this.touch);
 
     // A held frame needs a last frame: without framebuffers this one is drawn normally.

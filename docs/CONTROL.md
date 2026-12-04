@@ -196,3 +196,24 @@ params.tagBlend = 0; // 1 add, 2 difference, 3 melt
 PostFX params: `mix`, effect/color values, `invert`/`flash`/`black` (0..1), five `layers`, three touch points `{x,y,a}`, `time` seconds. Pipeline: touch distortion → mirror/kaleidoscope → A/B mix → normal images → graffiti tags (`tag`, a canvas with alpha, uploaded each frame while shown) → RGB split → color → trails → top images → touch light → flash → blackout. Defaults reproduce A; srcB may be null.
 
 Butterchurn hooks wrap `presetEquationRunner.runFrameEquations` and modify `mdVSFrame`; reinstall after every load. `render({audioLevels, elapsedTime})` uses seconds; freeze with a tiny nonzero value because zero means unspecified. Color/inversion run through PostFX. Render hidden decks immediately before mixing.
+
+## Depth parallax
+
+Every image slot has `par` (0 to 1, strength) and `parMode` (0 orbit, 1 sway, 2 nod, 3 beat swing), both settable as `img.<slot>.par` / `img.<slot>.parMode` controls. With `par` above 0 the layer shader moves a virtual camera over the picture's depth map: the near plane stays, the background slides, the strength grows with the kick. Camera slots use the live depth map of `depth.js`; a still picture gets its depth once from the same model (`VJDepth.once`), packed into the alpha channel of its texture. Without the model (`make depth`) the picture only shifts as a whole.
+
+## ISF shaders
+
+`web/isf/*.fs` ([ISF](https://isf.video) generators) are listed in `web/isf/index.json` by `tools/isfindex.py` (`make isf`) and join `ShaderViz.names` as `◆ ISF · <file>`, so presets, pools, favourites and the controller treat them like the built-in shaders. `viz.js` turns the file into GLSL ES 3.00 (inputs become uniforms with their `DEFAULT`, `texture2D` and `gl_FragColor` are mapped, names that clash with ES 3 built-ins are renamed), runs all passes (render targets, persistent ones too; the last pass is the picture) and feeds `TIME` with the shared speed plus a jump on the kick. Image inputs are not supported. A file that does not compile draws black and logs the reason.
+
+## Render scale
+
+The display renders at window size × device pixel ratio (at most 2). `engine.js` `adapt()` keeps the median of the last 20 frame times: above 21 ms (under 48 fps) all canvases step down to 0.8× (0.6× above 36 ms, floor 0.2 of the window); after a quiet 8 s it probes one step up, and a probe that fails within 6 s doubles that wait (up to 60 s). The page stretches the canvases, so only sharpness changes. The last value is kept in `localStorage.vjScale`. `?scale=0.5` pins the scale and switches the adaptation off; `?stats=1` shows fps, scale and canvas size in the corner. The live depth map for the camera runs at most three times a second.
+
+## Pictures page and picture auto
+
+The 🖼 page of `remote.html` (`#pg-pics`) has the gallery, the five slots with a few faders for the selected one, eight layouts, eight looks and the switch of the picture auto. The ⚙ page (`#pg-autocfg`) holds the rest of its settings.
+
+`{"type":"pic","op":"layout","id":"solo|duo|triptych|quad|cascade|pile|tunnel|burst"}` puts the first slots on the stage (the grids use 1, 2, 3 and 4 slots, the others all five; slots after that go off, camera slots stay as they are). `op:"look"` with `id` `clean|pulse|kaleido|dream|depth|ghost|glitch|neon` sets blend, opacity, tiling, mirror, spin, pulse, hue, wobble and parallax of the slots that are on. `op:"next"` makes one new composition, `op:"clear"` switches all pictures off. The display applies them and sends the new state. Geometry changes glide because the layer values are smoothed.
+
+`picAuto` in the state: `on`, `bars` (1, 2, 4, 8, 16), `count` (1 to 5), `layouts` and `moods` (the allowed layout and look ids, empty = all), `pool` (file names that may appear, empty = all pictures), `looks`, `flourish`, `parallax`, `shuffle` (all default true). It runs on the bar clock of the host (90 BPM without a transport) and composes on the first bar after it is switched on and every `bars` bars. Shuffle deals a deck, so each picture appears once before any repeats; without it the list runs in order. While it is on, the 🤖 Auto mode does not touch the pictures.
+

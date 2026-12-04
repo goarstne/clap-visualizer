@@ -74,6 +74,19 @@ For the stream, **`overlay.html`** is a transparent 1920×1080 OBS browser sourc
 
 <table>
 <tr>
+<td width="33%"><img src="docs/shots/IM-PixelTunnel.jpg" alt="ISF shader: pixel tunnel"><br><sub><b>ISF</b> · PixelTunnel</sub></td>
+<td width="33%"><img src="docs/shots/IM-KaleidoKnot.jpg" alt="ISF shader: kaleido knot"><br><sub><b>ISF</b> · KaleidoKnot</sub></td>
+<td width="33%"><img src="docs/shots/IM-Fold-V3-Final.jpg" alt="ISF shader: fold"><br><sub><b>ISF</b> · Fold V3</sub></td>
+</tr>
+</table>
+
+**Depth parallax** turns a flat picture into a small 3D scene, here the Pillars of Creation (public domain):
+
+<img src="docs/shots/depth-parallax.gif" alt="Depth parallax on a Hubble picture" width="560">
+
+
+<table>
+<tr>
 <td width="33%"><img src="docs/shots/display-mandelbulb.jpg" alt="Raymarched Mandelbulb"><br><sub><b>Mandelbulb</b>: raymarched 3D fractal with autopilot flight</sub></td>
 <td width="33%"><img src="docs/shots/display-menger.jpg" alt="Menger sponge"><br><sub><b>Menger sponge</b>: the camera dives in and never ends</sub></td>
 <td width="33%"><img src="docs/shots/display-tunnel.jpg" alt="Tunnel shader"><br><sub><b>Built-in shaders</b> next to 250+ MilkDrop presets</sub></td>
@@ -111,6 +124,7 @@ The graffiti wall, the sound-card start window, the plugin window and the QR sha
 | **Two visual decks** | A/B crossfader, timed blends (0 to 10 s), swap, next/prev/random, automatic switching, quantized to beat, bar or 4 bars from the host transport |
 | **MilkDrop** | Bundled Butterchurn presets with search, group filter, favourites and pool filter (All / Milk / Shader / Favs) |
 | **Ten built-in shaders** | Spectrum, oscilloscope, circle, tunnel, plasma, stars, grid and the raymarched **Mandelbulb**, **Mandelbox** and **Menger sponge** |
+| **ISF shaders** | 18 bundled generators plus any [ISF](https://isf.video) file you drop into `web/isf/` (`make isf`): multi-pass, persistent buffers, audio inputs; they join pools, favourites and the Auto director |
 | **Musical analysis** | Kick, bass, lead and hats as Clubber-style 4D vectors (`[energy, envelope, trigger, pitch]`), live meters, trigger lights and detected note names |
 | **Stem selectors** | Kick, Bass, Lead and Hats switches decide which part of the sound drives the visuals |
 | **Effects** | 16 momentary effects (flash, blackout, invert, freeze, kick, mirror, kaleido, strobe, zoom, spin, RGB split, trails, hue, mono, shake, turbo) plus 8 hard ones in Perform (glitch, stutter, tunnel, neon edges, pixel, vortex, thermal, shockwave) |
@@ -121,6 +135,9 @@ The graffiti wall, the sound-card start window, the plugin window and the QR sha
 | | |
 |---|---|
 | **Five image layers** | Drag, pinch, rotate, opacity, six blend modes, tiling, mirror, flips, invert, hue, wobble, bass pulse, alpha and stretch reaction, depth cut, pin across scenes |
+| **Depth parallax** | A DepthFlow-style 3D camera move over any picture or the live camera: orbit, sway, nod or a swing with the bar, driven by the kick; depth from Depth Anything |
+| **Pictures page (🖼)** | Gallery of everything in `pictures/`, five slots, one tap puts a picture into the selected slot; **eight layouts** (full screen, duo, triptych, quad, cascade, pile, tunnel, burst) and **eight looks** (clean, pulse, kaleido, dream, depth 3D, ghost, glitch, neon) in one tap each |
+| **Picture auto** | Its own director for pictures: every 1 to 16 bars a new composition of 1 to 5 pictures with a fitting layout, a look, optional depth parallax and a zoom, spin or flash on the bar. Every picture comes up once before any repeats; ★ in the gallery picks which pictures take part; the ⚙ page limits layouts and looks. Runs without the 🤖 Auto mode, which then leaves the pictures alone |
 | **Image shots** | Zoom, spin and flash one-shots, plus light drawing with up to three fingers |
 | **Live camera** | Phone, tablet or webcam into any image slot over WebRTC |
 | **Camera FX** | **Datamosh** (macroblocks smear with the motion), **VHS tape** (wobble, tracking band, dropouts, head-switching noise) and **glitch**; six one-tap looks, hold-to-mosh, I-FRAME to bring the picture back |
@@ -349,6 +366,8 @@ This project stands on a lot of open work. Thank you to everyone below.
 | [**Clubber**](https://github.com/wizgrav/clubber) | Idea of band vectors `[energy, envelope, trigger, pitch]` behind the shader analysis (own implementation in `web/viz.js`) | n/a |
 | [**CLAP**](https://github.com/free-audio/clap) | The plugin API; headers are vendored in `third_party/clap` | MIT |
 | [**Ableton Link**](https://github.com/Ableton/link) | Tempo and beat sync with DJ apps; vendored in `third_party/link` | GPL-2.0-or-later |
+| [**bareimage/ISF**](https://github.com/bareimage/ISF) | The 18 bundled ISF shaders (only files that carry their own MIT notice; originals by @dot2dot, some based on twigl.app shaders by @YoheiNishitsuji, see each file header) | MIT per file |
+| [**ISF**](https://isf.video) by Vidvox | The shader format that `web/viz.js` loads | open spec |
 | [**Depth Anything V2**](https://github.com/DepthAnything/Depth-Anything-V2) (via [onnx-community](https://huggingface.co/onnx-community/depth-anything-v2-small)) | Background cut of the camera picture | Apache-2.0 |
 | [**onnxruntime-web**](https://github.com/microsoft/onnxruntime) | Runs the depth model in the browser | MIT |
 | [**LRCLIB**](https://lrclib.net) and [lyrics.ovh](https://lyrics.ovh) | Synced and plain lyrics for the song mode | public APIs |
@@ -369,6 +388,7 @@ These projects shaped how the camera effects and the fractal flight were designe
 | [**Js-CameraExperiment**](https://github.com/kevingrillet/Js-CameraExperiment) | WebGL webcam glitch: line shifts, channel split, block corruption |
 | [**KinoDatamosh**](https://github.com/keijiro/KinoDatamosh) | Motion-vector and block accumulation logic for datamosh |
 | [**CRTFilter.js**](https://github.com/Ichiaka/CRTFilter), [**crt-fx**](https://github.com/stefanlegg/crt-fx), [a CRT/VHS GLSL gist](https://gist.github.com/abrinsmead/be7d2d2209d0dd3097000af369867927) and [**vhs-crt**](https://github.com/nnmgrp/vhs-crt) | Tracking band, tape grain, colour bleed and dropouts of the VHS look |
+| [**DepthFlow**](https://github.com/BrokenSource/DepthFlow) (AGPL-3.0) | The idea of a 3D camera over a depth map; our parallax is a short ray march in the layer shader, no code used |
 | [**Parsec**](https://github.com/zoomacroom-games/Parsec) (GPL-3.0) | Reference for distance-estimated 3D fractals and keyframed flight; no code used |
 | **Fractr** (MIT) | Reference for browser fractal rendering; it has no auto-flight, so the distance-feedback autopilot is ours |
 

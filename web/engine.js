@@ -8,13 +8,16 @@
     trails: [0, 0.97, 0], rgb: [0, 1, 0], gain: [0.2, 3, 1],
     bass: [0, 3, 1], mid: [0, 3, 1], treb: [0, 3, 1]
   };
+  const MIN_SCALE = 0.2;
+  // ISF shaders measured above 16 ms at 1280x720 on an M2 Pro: playable by hand (the render scale copes), never picked by Random or Auto.
+  const HEAVY = /YONANZOOM|resourceheavy/;
   const periods = { '1/2': 0.5, '1': 1, '2': 2, '4': 4, '8': 8 };
   const moments = ['glitch', 'stutter', 'tunnel', 'edges', 'pixel', 'vortex', 'thermal', 'shock', 'flash', 'black', 'invert', 'freeze', 'kick', 'mirror', 'kaleido', 'strobe',
     'zoom', 'spin', 'rgb', 'trails', 'hue', 'mono', 'shake', 'turbo', 'cmosh'];
   const imgRanges = {
     x: [-1.5, 1.5, 0], y: [-1.5, 1.5, 0], s: [0.05, 4, 0.6], r: [-31.4, 31.4, 0],
     o: [0, 1, 1], pulse: [0, 1, 0], spin: [-2, 2, 0], tile: [1, 6, 1], hue: [0, 360, 0], wob: [0, 1, 0], depth: [0, 1, 0],
-    sx: [0.3, 3, 1], sy: [0.3, 3, 1], alphaReact: [0, 1, 0], stretchReact: [0, 1, 0], mirror: [0, 3, 0],
+    sx: [0.3, 3, 1], sy: [0.3, 3, 1], alphaReact: [0, 1, 0], stretchReact: [0, 1, 0], mirror: [0, 3, 0], par: [0, 1, 0], parMode: [0, 3, 0],
     // Camera picture: datamosh, VHS tape, glitch (camfx.js)
     mosh: [0, 1, 0], vhs: [0, 1, 0], glitch: [0, 1, 0]
   };
@@ -22,13 +25,14 @@
   const imgDefault = () => ({
     src: '', on: false, x: 0, y: 0, s: 0.6, r: 0, o: 1, m: 0, pulse: 0, spin: 0, top: false, tile: 1, hue: 0, wob: 0, depth: 0,
     sx: 1, sy: 1, alphaReact: 0, stretchReact: 0, mirror: 0, flipX: false, flipY: false, invert: false, pin: false, oscReact: false,
-    mosh: 0, vhs: 0, glitch: 0
+    mosh: 0, vhs: 0, glitch: 0, par: 0, parMode: 0
   });
   const autoCfgDefault = () => ({
     presets: true, looks: true, fills: true, images: true, tags: true,
     trackTag: true, lookBars: 8, presetBars: 16, intensity: 1,
     camTile: true, camSpin: true, camInvert: true
   });
+  const picAutoDefault = () => ({ on: false, bars: 4, count: 3, layouts: [], moods: [], pool: [], looks: true, flourish: true, parallax: true, shuffle: true });
   const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const CAM = '@cam';
   const clamp = (value, min, max, fallback) => Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
@@ -71,6 +75,15 @@
     ac.presetBars = [4, 8, 16, 32].includes(+ac.presetBars) ? +ac.presetBars : 16;
     ac.intensity = clamp(+ac.intensity, 0.2, 1.5, 1);
     state.autoCfg = ac;
+    // Picture auto (own beat clock, see Engine.picAutoTick): which layouts and looks it may use, how many pictures, every how many bars.
+    const pa = { ...picAutoDefault(), ...object(previous.picAuto), ...object(raw.picAuto) };
+    for (const k of ['on', 'looks', 'flourish', 'parallax', 'shuffle']) pa[k] = k === 'on' ? !!pa.on : pa[k] !== false;
+    pa.bars = [1, 2, 4, 8, 16].includes(+pa.bars) ? +pa.bars : 4;
+    pa.count = Math.round(clamp(+pa.count, 1, 5, 3));
+    const list = (value, allowed) => Array.isArray(value) ? [...new Set(value.filter(item => allowed.includes(item)))] : [];
+    pa.layouts = list(pa.layouts, PIC_LAYOUTS); pa.moods = list(pa.moods, PIC_LOOKS);
+    pa.pool = Array.isArray(pa.pool) ? [...new Set(pa.pool.filter(item => typeof item === 'string').slice(0, 500))] : [];
+    state.picAuto = pa;
     // Song mode: lyrics on the display, and how many seconds earlier (+) or later (−) they come.
     state.lyrics = state.lyrics !== false; state.lyricOffset = clamp(+state.lyricOffset, -3, 3, 0);
     // Song mode with auto: the sung lines are sprayed onto the graffiti wall.
@@ -95,6 +108,7 @@
       layer.invert = !!layer.invert;
       layer.pin = !!layer.pin; layer.oscReact = !!layer.oscReact;
       layer.mirror = [0, 1, 2, 3].includes(Math.round(layer.mirror)) ? Math.round(layer.mirror) : 0;
+      layer.parMode = Math.round(layer.parMode);
       layer.m = [0, 1, 2, 3, 4, 5].includes(layer.m) ? layer.m : 0;
       return layer;
     });
@@ -118,6 +132,46 @@
   const tagMotion = ['pulse', 'drip', 'neon', 'glitch', 'rainbow', 'zoom', 'spin', 'drift', 'wave', 'trail'];
 
   // energy: drums and bass now against the last 20 s; below 0.7 is a break, above 1.15 a drop.
+  // Picture director. A layout puts the first `count` image slots on the stage, a look sets how they move and blend.
+  // x, y: -1..1 across the screen; s: picture height in screen heights; the width follows from the aspect (16:9 screen).
+  const SCREEN = 16 / 9;
+  const PIC_LAYOUTS = ['solo', 'duo', 'triptych', 'quad', 'cascade', 'pile', 'tunnel', 'burst'];
+  const PIC_LOOKS = ['clean', 'pulse', 'kaleido', 'dream', 'depth', 'ghost', 'glitch', 'neon'];
+  const PIC_COUNT = { solo: () => 1, duo: () => 2, triptych: () => 3, quad: () => 4 };
+  // How many slots a layout shows when `asked` are wanted (the fixed grids decide for themselves).
+  const picCount = (id, asked) => (PIC_COUNT[id] ? PIC_COUNT[id]() : Math.max(id === 'burst' ? 3 : 2, Math.min(5, asked)));
+  // Layouts a count of pictures can use in Auto: the grids only for their own count.
+  const picFits = n => PIC_LAYOUTS.filter(id => PIC_COUNT[id] ? PIC_COUNT[id]() === n : id === 'burst' ? n >= 3 : n >= 2 || id === 'pile');
+  function picLayout(id, asked, aspects = [], rng = Math.random) {
+    const n = picCount(id, asked), aspect = i => Math.max(0.2, aspects[i] || 1.5);
+    const fit = (i, x, y, fw, fh) => ({ x, y, r: 0, s: Math.min(fh, fw * SCREEN / aspect(i)) * 0.94 });
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      if (id === 'solo') out.push({ x: 0, y: 0, r: 0, s: Math.max(1, SCREEN / aspect(i)) });
+      else if (id === 'duo') out.push(fit(i, i ? 0.5 : -0.5, 0, 0.5, 1));
+      else if (id === 'triptych') out.push(fit(i, (i - 1) * 0.667, 0, 1 / 3, 1));
+      else if (id === 'quad') out.push(fit(i, i % 2 ? 0.5 : -0.5, i < 2 ? 0.5 : -0.5, 0.5, 0.5));
+      else if (id === 'cascade') out.push({ x: n > 1 ? -0.62 + 1.24 * i / (n - 1) : 0, y: n > 1 ? 0.5 - i / (n - 1) : 0, r: (i % 2 ? 1 : -1) * 0.05, s: 0.62 });
+      else if (id === 'pile') out.push({ x: between(-0.28, 0.28, rng), y: between(-0.22, 0.22, rng), r: between(-0.3, 0.3, rng), s: between(0.5, 0.72, rng) });
+      else if (id === 'tunnel') out.push({ x: 0, y: 0, r: (i % 2 ? 1 : -1) * 0.04 * i, s: 1.7 * 0.68 ** i });
+      else if (id === 'burst') out.push(i === 0 ? { x: 0, y: 0, r: 0, s: 0.82 } : { x: i % 2 ? 0.62 : -0.62, y: i < 3 ? 0.52 : -0.52, r: (i % 2 ? 1 : -1) * 0.08, s: 0.4 });
+    }
+    return out;
+  }
+  // Look = every look-related field of a layer; fields it does not name go back to neutral.
+  const PIC_NEUTRAL = { m: 0, o: 1, pulse: 0, spin: 0, tile: 1, hue: 0, wob: 0, alphaReact: 0, stretchReact: 0, mirror: 0, invert: false, flipX: false, flipY: false, par: 0, parMode: 0 };
+  function picLook(id, k = 0, rng = Math.random) {
+    const look = { ...PIC_NEUTRAL };
+    if (id === 'pulse') Object.assign(look, { pulse: 0.55, alphaReact: 0.25 });
+    else if (id === 'kaleido') Object.assign(look, { tile: 3, mirror: 3, spin: 0.15 });
+    else if (id === 'dream') Object.assign(look, { m: 2, o: 0.85, wob: 0.35, hue: 40 * k, spin: 0.05 });
+    else if (id === 'depth') Object.assign(look, { par: 0.85, parMode: Math.floor(rng() * 4), pulse: 0.2 });
+    else if (id === 'ghost') Object.assign(look, { m: 1, o: 0.7, spin: k % 2 ? 0.1 : -0.1, stretchReact: 0.4 });
+    else if (id === 'glitch') Object.assign(look, { mirror: 1, invert: k % 2 === 1, stretchReact: 0.6, pulse: 0.3 });
+    else if (id === 'neon') Object.assign(look, { m: 4, hue: 120 + 60 * k, wob: 0.15, pulse: 0.4 });
+    return look;
+  }
+
   function autoPlan(bar, energy, rng = Math.random, cfg = autoCfgDefault()) {
     const calm = energy < 0.7, hot = energy > 1.15, plan = {};
     const pBars = cfg.presetBars || 16, lBars = cfg.lookBars || 8, intense = cfg.intensity ?? 1;
@@ -228,7 +282,7 @@
         timeByteArrayR: new Uint8Array(1024)
       };
       this.pending = new Map(); this.thumbs = new Set(); this.held = {};
-      this.pictures = []; this.images = ['', '', '', '', '']; this.imgHeld = [];
+      this.pictures = []; this.stills = []; this.depthDone = []; this.images = ['', '', '', '', '']; this.imgHeld = [];
       this.layerNow = this.state.img.map(layer => ({ ...layer, gain: 0, angle: 0, shot: null }));
       this.touch = [0, 1, 2].map(() => ({ x: 0, y: 0, on: false, a: 0 }));
       // Live camera for image slots set to '@cam': a phone's stream (cam.js), else a webcam on this computer.
@@ -259,7 +313,15 @@
         this.song = { sections: timed(song.sections), lyrics: timed(song.lyrics), cues: timed(song.cues), offset: Number.isFinite(song.offset) ? song.offset : 0 };
       }).catch(() => {});
       const scale = Number(new URLSearchParams(root.location.search).get('scale'));
-      this.scale = Number.isFinite(scale) && scale > 0 ? Math.min(scale, 1) : 1;
+      // ?scale=… pins the resolution; otherwise it adapts to the frame time (adapt()) and starts where the last run ended.
+      this.fixedScale = Number.isFinite(scale) && scale > 0;
+      const saved = Number(root.localStorage && root.localStorage.getItem('vjScale'));
+      this.scale = this.fixedScale ? Math.min(scale, 1) : saved >= MIN_SCALE && saved <= 1 ? saved : 1;
+      if (new URLSearchParams(root.location.search).get('stats')) {
+        this.statsBox = Object.assign(root.document.createElement('div'), { style: 'position:fixed;left:8px;top:8px;z-index:9;padding:3px 8px;border-radius:6px;background:#000a;color:#7f7;font:12px monospace;pointer-events:none' });
+        root.document.body.appendChild(this.statsBox);
+      }
+      this.frameMs = []; this.scaleChanged = -Infinity; this.probeWait = 8000;
       this.ratio = Math.min(root.devicePixelRatio || 1, 2);
       const butterchurn = root.butterchurn && (root.butterchurn.default || root.butterchurn);
       if (!butterchurn || !this.names.length) throw new Error('Butterchurn or presets are missing.');
@@ -300,6 +362,32 @@
     showError(error) {
       this.errorOverlay.style.display = 'flex';
       this.errorOverlay.querySelector('p').textContent = error.message || String(error);
+    }
+
+    // Frame times of the last 20 frames decide the render scale (all canvases, the page stretches them): below
+    // about 48 fps it drops by a step, and after a quiet spell it probes one step up again. A failed probe doubles the wait.
+    adapt(ms, now) {
+      if (this.fixedScale || (root.document && root.document.hidden)) { this.frameMs.length = 0; return; }
+      this.frameMs.push(ms);
+      if (this.frameMs.length < 20) return;
+      const median = this.frameMs.sort((x, y) => x - y)[10]; this.frameMs.length = 0;
+      let next = this.scale;
+      if (median > 21) {
+        next = Math.max(MIN_SCALE, this.scale * (median > 36 ? 0.6 : 0.8));
+        if (now - this.scaleChanged < 6000 && this.scaleUp) this.probeWait = Math.min(60000, this.probeWait * 2);
+        this.scaleUp = false;
+      } else if (this.scale < 1 && now - this.scaleChanged > this.probeWait) { next = Math.min(1, this.scale / 0.8); this.scaleUp = true; }
+      if (Math.abs(next - this.scale) < 0.01) return;
+      this.scale = next; this.scaleChanged = now; this.resize();
+      try { root.localStorage.setItem('vjScale', next.toFixed(2)); } catch (_) { /* private mode */ }
+    }
+
+    // ?stats=1: frames per second and render scale in the corner, refreshed twice a second.
+    stats(dt, now) {
+      this.statsFrames = (this.statsFrames || 0) + 1; this.statsAt = this.statsAt || now;
+      if (now - this.statsAt < 500) return;
+      this.statsBox.textContent = `${Math.round(this.statsFrames * 1000 / (now - this.statsAt))} fps · scale ${this.scale.toFixed(2)}${this.fixedScale ? ' (pinned)' : ''} · ${this.decks[0].canvas.width}×${this.decks[0].canvas.height}`;
+      this.statsFrames = 0; this.statsAt = now;
     }
 
     resize() {
@@ -427,7 +515,8 @@
       if (cfg.fills && plan.fill) auto.queue.push({ key: plan.fill[0], start: start + perBar - plan.fill[1], end: start + perBar });
       if (cfg.fills && plan.section) auto.queue.push({ key: plan.section[0], start, end: start + plan.section[1] });
       const pictures = this.images.map((src, i) => src && src !== CAM ? i : -1).filter(i => i >= 0);
-      if (cfg.images && plan.shot && pictures.length) this.shot(pick(pictures, rng), plan.shot, now);
+      const directed = state.picAuto && state.picAuto.on;
+      if (cfg.images && !directed && plan.shot && pictures.length) this.shot(pick(pictures, rng), plan.shot, now);
       let changed = false;
       // A new look is also a fresh frame for a moshed camera.
       if (cfg.looks && plan.look && this.camfx) this.camfx.refresh();
@@ -437,7 +526,7 @@
       }
       // An image layer comes in for 8 bars.
       if (auto.image && auto.bar >= auto.image.until) { state.img[auto.image.slot].on = false; auto.image = null; changed = true; }
-      if (cfg.images && plan.image && !auto.image) {
+      if (cfg.images && !directed && plan.image && !auto.image) {
         const free = pictures.filter(i => !state.img[i].on);
         if (free.length) {
           const slot = pick(free, rng);
@@ -467,7 +556,7 @@
         if (!src || src === CAM) { this.fx.setImage(i, null); return; }
         // ponytail: full-size upload, images beyond the GPU texture limit (4096+) stay blank; downscale via canvas if needed.
         const image = new Image();
-        image.onload = () => { if (this.images[i] === src) this.fx.setImage(i, image); };
+        image.onload = () => { if (this.images[i] === src) { this.stills[i] = image; this.depthDone[i] = ''; this.fx.setImage(i, image); } };
         image.src = 'pictures/' + encodeURIComponent(src);
       });
     }
@@ -516,7 +605,7 @@
       }
       this.images.forEach((src, i) => { if (src === CAM) this.fx.setImage(i, source); });
       // The depth model only runs while a camera slot uses it.
-      if (this.depth && this.state.img.some(layer => layer.src === CAM && layer.depth > 0)) this.depth.feed(video);
+      if (this.depth && this.state.img.some(layer => layer.src === CAM && (layer.depth > 0 || layer.par > 0))) this.depth.feed(video);
     }
 
     sendState() { this.socket.send({ type: 'state', ...this.state }); }
@@ -582,7 +671,7 @@
     build(stage, now, rng = Math.random) {
       const state = this.state, look = buildLook(stage, rng);
       Object.assign(state.fx, look.fx); state.sync = look.sync; this.target = { ...state.fx };
-      const viz = look.viz.filter(name => this.vizNames.includes(name));
+      const viz = look.viz.filter(name => this.vizNames.includes(name) && !HEAVY.test(name));
       if (viz.length && !state.locked) { state.blend = stage ? 2 : 1; this.show(pick(viz, rng), now); }
       this.sendState();
     }
@@ -696,6 +785,12 @@
           point.on = Array.isArray(message.v);
           if (point.on) { point.x = clamp(message.v[0], -1, 1, 0); point.y = clamp(message.v[1], -1, 1, 0); }
         }
+      } else if (message.type === 'pic') {
+        // The pictures page: a layout, a look, a fresh composition or all pictures off.
+        if (message.op === 'layout' && this.picLayout(message.id)) { this.syncImages(); this.sendState(); }
+        else if (message.op === 'look' && this.picLook(message.id, false)) this.sendState();
+        else if (message.op === 'next' && this.picCompose(now)) this.picBar = this.picBarAt(now);
+        else if (message.op === 'clear') { this.state.img.forEach(layer => { layer.on = false; }); this.sendState(); }
       } else if (message.type === 'djay') {
         this.djay(message);
       } else if (message.type === 'djay_cue') {
@@ -738,6 +833,83 @@
       this.held[key] = pressed;
     }
 
+    // ---- Picture director ----
+    // Slots the director may use: everything except the camera slot.
+    picSlots() { return this.state.img.map((layer, i) => i).filter(i => this.images[i] !== CAM); }
+    picAspect(i) { const image = this.stills[i]; return image && image.naturalHeight ? image.naturalWidth / image.naturalHeight : 1.5; }
+
+    // Puts the first slots on the stage in a layout; slots beyond it go off. Camera slots stay as they are.
+    picLayout(id, asked = 5, rng = Math.random) {
+      if (!PIC_LAYOUTS.includes(id)) return false;
+      const slots = this.picSlots(), cells = picLayout(id, asked, slots.map(i => this.picAspect(i)), rng);
+      slots.forEach((slot, k) => {
+        const layer = this.state.img[slot];
+        if (k < cells.length) Object.assign(layer, cells[k], { on: true }); else layer.on = false;
+      });
+      return slots.slice(0, cells.length);
+    }
+
+    // Gives the slots that are on one look; `parallax` adds depth movement on top of looks that have none.
+    picLook(id, parallax = false, rng = Math.random) {
+      if (!PIC_LOOKS.includes(id)) return false;
+      this.picSlots().filter(i => this.state.img[i].on).forEach((slot, k) => {
+        const look = picLook(id, k, rng);
+        if (parallax && !look.par) Object.assign(look, { par: 0.7, parMode: Math.floor(rng() * 4) });
+        Object.assign(this.state.img[slot], look);
+      });
+      return true;
+    }
+
+    // One new composition: pictures from the pool, a layout that fits their number, a look, a flourish on the bar.
+    picCompose(now, rng = Math.random) {
+      const pa = this.state.picAuto, slots = this.picSlots();
+      const pool = this.pictures.filter(name => !pa.pool.length || pa.pool.includes(name));
+      if (!pool.length || !slots.length) return false;
+      const n = Math.min(pa.count, pool.length, slots.length);
+      let layouts = picFits(n).filter(id => !pa.layouts.length || pa.layouts.includes(id));
+      if (!layouts.length) layouts = picFits(n);
+      const others = layouts.filter(id => id !== this.picLast); if (others.length) layouts = others;
+      // Shuffle deals a card deck so every picture comes up once before any repeats; otherwise the list runs in order.
+      const chosen = [];
+      if (pa.shuffle) {
+        for (let guard = 0; chosen.length < n && guard < 4 * pool.length + 8; guard++) {
+          if (!this.picDeck || !this.picDeck.length) this.picDeck = pool.map(name => [rng(), name]).sort((x, y) => x[0] - y[0]).map(item => item[1]);
+          const name = this.picDeck.pop();
+          if (pool.includes(name) && !chosen.includes(name)) chosen.push(name);
+        }
+      } else {
+        const start = this.picIndex || 0;
+        for (let k = 0; k < n; k++) chosen.push(pool[(start + k) % pool.length]);
+        this.picIndex = (start + n) % pool.length;
+      }
+      const id = pick(layouts, rng); this.picLast = id;
+      const used = this.picLayout(id, n, rng) || [];
+      used.forEach((slot, k) => { if (chosen[k]) this.state.img[slot].src = chosen[k]; });
+      if (pa.looks) {
+        const moods = PIC_LOOKS.filter(look => !pa.moods.length || pa.moods.includes(look));
+        this.picLook(pick(moods.length ? moods : PIC_LOOKS, rng), pa.parallax, rng);
+      } else this.picLook('clean', pa.parallax, rng);
+      this.syncImages();
+      if (pa.flourish && used.length) this.shot(pick(used, rng), pick(['zoom', 'zoom', 'spin', 'flash'], rng), now);
+      this.sendState();
+      return true;
+    }
+
+    picBarAt(now, beat = this.beatNow(now)) {
+      const playing = this.transport.playing && this.transport.bpm > 0;
+      return Math.floor((playing ? beat : now / 1000 * 1.5) / this.beatsPerBar());
+    }
+
+    // Own bar clock (host beat, else 90 BPM like Auto): a composition on the first bar and every `bars` bars after.
+    picAutoTick(now, beat) {
+      const pa = this.state.picAuto;
+      if (!pa || !pa.on) { this.picBar = null; return; }
+      const bar = this.picBarAt(now, beat);
+      if (bar === this.picBar) return;
+      const first = this.picBar === null || this.picBar === undefined; this.picBar = bar;
+      if (first || bar % pa.bars === 0) this.picCompose(now);
+    }
+
     // Shows an image layer for one short routine, whether it is switched on or not.
     shot(slot, routine, now) {
       const current = this.layerNow[slot];
@@ -769,7 +941,8 @@
       const names = this.pool(), visible = this.decks[this.mix < 0.5 ? 0 : 1].name;
       const index = names.indexOf(visible);
       if (kind === 'random' && names.length > 1) {
-        const others = names.filter(name => name !== visible);
+        const light = names.filter(name => name !== visible && !(HEAVY.test(name) && this.state.pool !== 'favs'));
+        const others = light.length ? light : names.filter(name => name !== visible);
         return others[Math.floor(Math.random() * others.length)];
       }
       return names[(index + (kind === 'prev' ? names.length - 1 : 1) + names.length) % names.length];
@@ -884,8 +1057,43 @@
       if (held.glitch) fx.rgb = Math.max(fx.rgb, 0.5);
     }
 
+    // View offset for a layer's depth parallax: the virtual camera circles, sways, nods or swings with the bar.
+    parallax(layer, i, time, beat, beatHit) {
+      if (!(layer.par > 0)) return { par: 0 };
+      const t = time / 1000, a = 1 + 0.5 * beatHit;
+      const [x, y] = [[Math.cos(t * 0.6), 0.6 * Math.sin(t * 0.6)], [Math.sin(t * 0.5), 0.2 * Math.sin(t * 0.9)],
+        [0.25 * Math.sin(t * 0.4), Math.sin(t * 0.7)], [Math.sin(beat * Math.PI / 2), 0.5 * beatHit]][layer.parMode] || [0, 0];
+      return { par: layer.par, parX: x * a, parY: y * a, cam: layer.src === CAM };
+    }
+
+    // A still picture with parallax gets its depth once from the camera's depth model, packed into the
+    // alpha channel of its texture (the layer shader reads it from there). No model: it stays flat.
+    pictureDepth() {
+      if (!this.depth || this.depthBusy || !this.fx) return;
+      const i = this.images.findIndex((src, k) => src && src !== CAM && this.stills[k] && this.state.img[k].par > 0 && this.depthDone[k] !== src);
+      if (i < 0) return;
+      const src = this.images[i], image = this.stills[i];
+      this.depthBusy = true;
+      this.depth.once(image).then(map => {
+        if (this.images[i] !== src) return;
+        const size = root.VJDepth.SIZE, w = Math.min(1280, image.naturalWidth), h = Math.max(1, Math.round(w * image.naturalHeight / image.naturalWidth));
+        const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }), context = canvas.getContext('2d', { willReadFrequently: true });
+        context.drawImage(image, 0, 0, w, h);
+        const data = context.getImageData(0, 0, w, h), px = data.data;
+        for (let y = 0; y < h; y++) {
+          const fy = Math.min(size - 1.001, Math.max(0, (y + 0.5) / h * size - 0.5)), y0 = Math.floor(fy), ty = fy - y0;
+          for (let x = 0; x < w; x++) {
+            const fx = Math.min(size - 1.001, Math.max(0, (x + 0.5) / w * size - 0.5)), x0 = Math.floor(fx), tx = fx - x0, k = y0 * size + x0;
+            px[(y * w + x) * 4 + 3] = (map[k] * (1 - tx) + map[k + 1] * tx) * (1 - ty) + (map[k + size] * (1 - tx) + map[k + size + 1] * tx) * ty;
+          }
+        }
+        this.fx.setImage(i, data);
+      }).catch(() => {}).finally(() => { this.depthDone[i] = src; this.depthBusy = false; });
+    }
+
     // Smoothed image layers for this frame, in the units PostFX expects.
     layers(dt, time = performance.now(), beatPulse = 0, beat = 0) {
+      if (this.stills) this.pictureDepth();
       const amount = 1 - Math.exp(-dt / 0.06), fade = 1 - Math.exp(-dt / 0.12);
       const bass = this.spectrum ? this.spectrum.bass : 0;
       const kick = this.spectrum && this.spectrum.bands ? this.spectrum.bands.kick[2] : 0;
@@ -955,7 +1163,8 @@
           sx: dynSx, sy: dynSy, flipX: effFlipX, flipY: effFlipY, mirror: effMirror, invert: effInvert,
           o: now.o * now.gain * opacity * reactAlpha * oscAlpha, m: layer.m, top: layer.top, tile: effTile,
           hue: effHue, wob: Math.min(1, now.wob + oscWob),
-          depth: layer.src === CAM ? layer.depth : 0
+          depth: layer.src === CAM ? layer.depth : 0,
+          ...this.parallax(layer, i, time, beat, beatHit)
         };
       });
     }
@@ -1022,7 +1231,9 @@
 
     tick(now) {
       const dt = Math.max(0.001, Math.min(0.1, (now - this.lastFrame) / 1000)); this.lastFrame = now;
-      const beat = this.beatNow(now); this.actions(now, beat); this.autoplay(now, beat, dt); this.effects(dt, beat); this.showLyrics(now); this.sprayLyrics(now);
+      this.adapt(dt * 1000, now);
+      if (this.statsBox) this.stats(dt, now);
+      const beat = this.beatNow(now); this.actions(now, beat); this.autoplay(now, beat, dt); this.picAutoTick(now, beat); this.effects(dt, beat); this.showLyrics(now); this.sprayLyrics(now);
       if (this.transition) {
         const progress = Math.max(0, Math.min(1, (now - this.transition.start) / this.transition.duration));
         this.mix = this.transition.from + (this.transition.to - this.transition.from) * progress;
@@ -1121,5 +1332,5 @@
     root.addEventListener('pointermove', pointer); root.addEventListener('pointerdown', pointer); pointer();
     return engine;
   }
-  root.VJEngine = { start, Engine, normalize, nextBoundary, autoPlan, autoLook, songPlan, at, buildLook };
+  root.VJEngine = { start, Engine, normalize, nextBoundary, autoPlan, autoLook, songPlan, at, buildLook, picLayout, picLook, picFits, PIC_LAYOUTS, PIC_LOOKS };
 })(window);
