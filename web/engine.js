@@ -10,14 +10,16 @@
   };
   const periods = { '1/2': 0.5, '1': 1, '2': 2, '4': 4, '8': 8 };
   const moments = ['glitch', 'stutter', 'tunnel', 'edges', 'pixel', 'vortex', 'thermal', 'shock', 'flash', 'black', 'invert', 'freeze', 'kick', 'mirror', 'kaleido', 'strobe',
-    'zoom', 'spin', 'rgb', 'trails', 'hue', 'mono', 'shake', 'turbo'];
+    'zoom', 'spin', 'rgb', 'trails', 'hue', 'mono', 'shake', 'turbo', 'cmosh'];
   const imgRanges = {
     x: [-1.5, 1.5, 0], y: [-1.5, 1.5, 0], s: [0.05, 4, 0.6], r: [-31.4, 31.4, 0],
-    o: [0, 1, 1], pulse: [0, 1, 0], spin: [-2, 2, 0], tile: [1, 6, 1], hue: [0, 360, 0], wob: [0, 1, 0], depth: [0, 1, 0]
+    o: [0, 1, 1], pulse: [0, 1, 0], spin: [-2, 2, 0], tile: [1, 6, 1], hue: [0, 360, 0], wob: [0, 1, 0], depth: [0, 1, 0],
+    // Camera picture: datamosh, VHS tape, glitch (camfx.js)
+    mosh: [0, 1, 0], vhs: [0, 1, 0], glitch: [0, 1, 0]
   };
   const tagModes = ['pulse', 'drip', 'neon', 'glitch', 'rainbow', 'zoom', 'spin', 'drift', 'wave', 'trail', 'add', 'diff', 'melt'];
   const imgDefault = () => ({
-    src: '', on: false, x: 0, y: 0, s: 0.6, r: 0, o: 1, m: 0, pulse: 0, spin: 0, top: false, tile: 1, hue: 0, wob: 0, depth: 0
+    src: '', on: false, x: 0, y: 0, s: 0.6, r: 0, o: 1, m: 0, pulse: 0, spin: 0, top: false, tile: 1, hue: 0, wob: 0, depth: 0, mosh: 0, vhs: 0, glitch: 0
   });
   const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const CAM = '@cam';
@@ -57,6 +59,8 @@
     state.lyrics = state.lyrics !== false; state.lyricOffset = clamp(+state.lyricOffset, -3, 3, 0);
     // Song mode with auto: the sung lines are sprayed onto the graffiti wall.
     state.lyricTags = state.lyricTags !== false;
+    // Autopilot for the raymarched fractals (flight.js) and its pace.
+    state.flight = state.flight === true; state.flightSpeed = [0.25, 0.5, 1, 1.5, 2, 3].includes(+state.flightSpeed) ? +state.flightSpeed : 1;
     const scenes = Array.isArray(raw.scenes) ? raw.scenes : previous.scenes || [];
     state.scenes = Array.from({ length: 8 }, (_, i) => scenes[i] && typeof scenes[i] === 'object'
       ? { ...scenes[i], deckA: rename(scenes[i].deckA), deckB: rename(scenes[i].deckB) } : null);
@@ -138,6 +142,11 @@
     return { fx, sync, viz: buildViz[stage] };
   }
 
+  // djay Pro segment names (tools/djay-bridge.js) as song parts. shortcut: only "Verse" and "Chorus" are named
+  // in the manual; the rest are guesses and unknown names count as a verse.
+  const djayParts = { intro: 'intro', outro: 'outro', verse: 'verse', chorus: 'chorus', drop: 'chorus', hook: 'chorus', bridge: 'bridge',
+    breakdown: 'inter', break: 'inter', buildup: 'pre', prechorus: 'pre' };
+
   // Sprayed lyrics: colour, nozzle and flair per song part (tags.js); the chorus gets the crown.
   const sprayStyles = {
     verse: { c: '#f8fafc', w: 0.014, cap: 'skinny', flair: 'none' },
@@ -210,6 +219,8 @@
       this.cam = root.VJCam && root.VJCam.supported
         ? root.VJCam.receiver(message => this.socket.send(message), stream => { this.camRemote = stream; this.camSource(); }) : null;
       // Depth map of the camera picture for the layers' depth cut (depth.js).
+      // Datamosh, VHS and glitch of the camera picture, made on first use.
+      this.camfx = null; this.camfxFailed = false;
       this.depth = root.VJDepth ? root.VJDepth.create((map, size) => { if (this.fx) this.fx.setDepth(map, size); }) : null;
       // Graffiti tags are mixed in by PostFX, so they need its canvas.
       this.tags = this.fx && root.VJTags ? root.VJTags.create() : null;
@@ -219,7 +230,7 @@
       this.flashes = []; this.flashAt = this.kickAt = -Infinity; this.strobeStep = null;
       this.transition = null; this.lastFrame = performance.now(); this.lastPending = 0;
       this.lastAutoBar = null; this.lastSwitch = this.lastFrame; this.hasState = false;
-      this.auto = null; this.song = null; this.lyricShown = null;
+      this.auto = null; this.song = null; this.lyricShown = null; this.flightEpoch = 0;
       this.lyricsBox = document.getElementById('lyrics'); this.partBox = document.getElementById('part');
       root.fetch('song.json').then(response => response.ok ? response.json() : null).then(song => {
         if (!song || !Array.isArray(song.sections)) return;
@@ -397,6 +408,8 @@
       const pictures = this.images.map((src, i) => src && src !== CAM ? i : -1).filter(i => i >= 0);
       if (plan.shot && pictures.length) this.shot(pick(pictures, rng), plan.shot, now);
       let changed = false;
+      // A new look is also a fresh frame for a moshed camera.
+      if (plan.look && this.camfx) this.camfx.refresh();
       if (plan.look) {
         const look = autoLook(energy, rng);
         Object.assign(state.fx, look.fx); state.sync = look.sync; this.target = { ...state.fx }; changed = true;
@@ -468,7 +481,19 @@
         }
       }
       if (!live) return;
-      this.images.forEach((src, i) => { if (src === CAM) this.fx.setImage(i, video); });
+      // Mosh, VHS and glitch come from the camera slots' faders (the strongest wins) and the pad that is held.
+      const looks = this.state.img.filter((layer, i) => this.images[i] === CAM), amount = key => Math.max(0, ...looks.map(layer => layer[key] || 0));
+      const params = { mosh: amount('mosh'), vhs: amount('vhs'), glitch: amount('glitch'), hold: !!this.held.cmosh };
+      let source = video;
+      if (params.mosh || params.vhs || params.glitch || params.hold) {
+        if (!this.camfx && !this.camfxFailed && root.VJCamFX) {
+          try { this.camfx = root.VJCamFX.create(); } catch (error) { console.warn('camfx:', error.message); }
+          this.camfxFailed = !this.camfx;
+        }
+        const bands = this.spectrum && this.spectrum.bands;
+        if (this.camfx) source = this.camfx.process(video, params, { kick: bands ? bands.kick[2] : 0, bass: bands ? bands.bass[1] : 0, time: now / 1000 % 3600 }) || video;
+      }
+      this.images.forEach((src, i) => { if (src === CAM) this.fx.setImage(i, source); });
       // The depth model only runs while a camera slot uses it.
       if (this.depth && this.state.img.some(layer => layer.src === CAM && layer.depth > 0)) this.depth.feed(video);
     }
@@ -559,6 +584,23 @@
       if (this.partBox) { this.partBox.hidden = !on; this.partBox.textContent = part; }
     }
 
+    // djay Pro drives song mode live: one part that follows the segment, with the drums out it is a calm
+    // break (synth stage); the lyrics come from LRCLIB through the bridge.
+    liveSong() {
+      if (!this.song || !this.song.live) this.song = { live: true, sections: [{ t: 0, label: 'verse' }], lyrics: [], cues: [], offset: 0 };
+      return this.song;
+    }
+
+    djay(message) {
+      // An empty deck (djay running with nothing loaded) leaves song mode alone.
+      if (!message.song || !message.song.title) return;
+      const song = this.liveSong(), drums = message.stems && message.stems.drums;
+      const part = djayParts[String(message.segment || '').toLowerCase().replace(/[^a-z]/g, '')] || 'verse';
+      const out = message.playing && Number.isFinite(drums) && drums < 0.05;
+      song.sections[0].label = out ? 'inter' : part;
+      song.cues = out ? [{ t: 0, in: 'synth' }] : [];
+    }
+
     beatNow(now = performance.now()) {
       return this.transport.beat + (this.transport.playing && this.transport.bpm > 0
         ? Math.min(0.25, Math.max(0, now - this.transportAt) / 1000) * this.transport.bpm / 60 : 0);
@@ -605,6 +647,10 @@
           point.on = Array.isArray(message.v);
           if (point.on) { point.x = clamp(message.v[0], -1, 1, 0); point.y = clamp(message.v[1], -1, 1, 0); }
         }
+      } else if (message.type === 'djay') {
+        this.djay(message);
+      } else if (message.type === 'lyrics' && Array.isArray(message.lines)) {
+        this.liveSong().lyrics = message.lines.filter(line => line && Number.isFinite(line.t)); this.sprayed = null; this.lyricShown = null;
       } else if (message.type === 'cam') {
         // A camera that has just started is asked for its picture right away.
         if (message.on === true) this.camAsked = -Infinity;
@@ -612,7 +658,7 @@
       } else if (message.type === 'tag') {
         const writeMs = !message.live && this.transport.playing && this.transport.bpm > 0 ? Math.round(120000 / this.transport.bpm) : undefined;
         if (this.tags && this.tags.add(message.strokes, now, { ...message, writeMs: message.writeMs || writeMs })) this.socket.send({ type: 'tags', n: this.tags.count() });
-      } else if (message.type === 'trig' && ['swap', 'load', 'scene', 'next', 'prev', 'random', 'title', 'show', 'img', 'tag'].includes(message.k)) {
+      } else if (message.type === 'trig' && ['swap', 'load', 'scene', 'next', 'prev', 'random', 'title', 'show', 'img', 'tag', 'respawn', 'iframe'].includes(message.k)) {
         const quant = message.q || this.state.quant;
         const key = message.k === 'img' ? 'img' + message.i : message.k === 'tag' ? 'tag' + (message.fx || 'send') : message.k;
         if (quant === 'off' || !this.transport.playing || this.transport.bpm <= 0) {
@@ -719,6 +765,12 @@
           // A wipe empties the wall once its fade has run.
           if (message.fx === 'wipe') this.socket.send({ type: 'tags', n: 0 });
           return;
+        case 'iframe':
+          // The camera picture jumps back to the live frame, all at once.
+          if (this.camfx) this.camfx.refresh();
+          this.socket.send({ type: 'pending', k: 'iframe', beats: 0 }); return;
+        case 'respawn':
+          this.flightEpoch++; this.socket.send({ type: 'pending', k: 'respawn', beats: 0 }); return;
         case 'title':
           if (typeof message.text !== 'string') return;
           for (const deck of this.decks) deck.visualizer.launchSongTitleAnim(message.text); break;
@@ -881,7 +933,11 @@
       }
       const draw = deck => {
         if (!deck.type) { deck.visualizer.render(options); return deck.canvas; }
-        deck.viz.render(deck.type, this.spectrum, this.frameFX, options.elapsedTime, this.state.stems);
+        deck.viz.render(deck.type, this.spectrum, this.frameFX, options.elapsedTime, this.state.stems, {
+          flight: this.state.flight, epoch: this.flightEpoch,
+          // With Auto the song part sets the pace: calm in breaks, faster in the chorus.
+          flightSpeed: this.state.flightSpeed * (this.auto && this.song ? partEnergy[this.songPart(this.songTime())] || 1 : 1)
+        });
         return deck.viz.canvas;
       };
       const sourceA = draw(this.decks[0]);

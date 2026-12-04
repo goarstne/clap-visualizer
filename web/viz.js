@@ -218,6 +218,9 @@ uniform vec2 uRes;
 uniform vec4 uXf;
 uniform float uTime, uAngle, uBass, uMid, uTreb, uLevel;
 uniform vec4 uKick, uBassBand, uLead, uHats;
+// Autopilot (flight.js): x extra iterations, y on, z fade; camera position, heading and up.
+uniform vec4 uFlight;
+uniform vec3 uCamPos, uCamFwd, uCamUp;
 in vec2 vUv;
 out vec4 outColor;
 const float PI = 3.14159265, TAU = 6.2831853;
@@ -245,8 +248,11 @@ void main() {
   vec2 p = view() * 2.0;
   float t = uTime * 0.12;
   vec3 ro = CAM * (1.0 - 0.12 * uKick.z - 0.06 * uKick.y) * normalize(vec3(sin(t), 0.45 * sin(t * 0.7), cos(t)));
-  vec3 fw = normalize(-ro), rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw)), up = cross(fw, rt);
-  vec3 rd = normalize(fw * 1.8 + rt * p.x + up * p.y);
+  vec3 fw = normalize(-ro), upIn = vec3(0.0, 1.0, 0.0);
+  float focal = 1.8, fade = 1.0;
+  if (uFlight.y > 0.5) { ro = uCamPos; fw = uCamFwd; upIn = uCamUp; focal = 1.8 - 0.5 * uKick.z; fade = uFlight.z * uFlight.z * (3.0 - 2.0 * uFlight.z); }
+  vec3 rt = normalize(cross(upIn, fw)), up = cross(fw, rt);
+  vec3 rd = normalize(fw * focal + rt * p.x + up * p.y);
   float d = 0.0, trap = 1.0, h = 1.0, steps = 0.0;
   for (int i = 0; i < 96; i++) {
     h = de(ro + rd * d, trap);
@@ -261,7 +267,7 @@ void main() {
     float light = max(0.0, dot(n, normalize(vec3(0.6, 0.8, -0.4)))), rim = pow(1.0 - abs(dot(n, rd)), 3.0);
     col = tint * (0.18 + 0.82 * light) * (1.0 - 0.7 * glow) + vec3(0.6, 0.85, 1.0) * rim * (0.2 + 1.5 * uHats.z);
   }
-  outColor = vec4(col * (0.75 + 0.35 * uKick.y + 0.5 * uKick.z), 1.0);
+  outColor = vec4(col * (0.75 + 0.35 * uKick.y + 0.5 * uKick.z) * fade, 1.0);
 }`;
 
   const TYPES = {
@@ -367,7 +373,7 @@ void main() {
 float de(vec3 p, out float trap) {
   float power = 7.0 + 2.0 * uBassBand.y + sin(uTime * 0.13), dr = 1.0, r = length(p);
   vec3 z = p; trap = 1e9;
-  for (int i = 0; i < 7 && r < 2.0; i++) {
+  for (int i = 0; i < 12 && i < 7 + int(uFlight.x) && r < 2.0; i++) {
     float th = acos(clamp(z.z / r, -1.0, 1.0)) * power, ph = atan(z.y, z.x) * power;
     dr = pow(r, power - 1.0) * power * dr + 1.0;
     z = pow(r, power) * vec3(sin(th) * cos(ph), sin(th) * sin(ph), cos(th)) + p;
@@ -380,7 +386,7 @@ float de(vec3 p, out float trap) {
 float de(vec3 p, out float trap) {
   float scale = -1.55 - 0.35 * uBassBand.y - 0.1 * sin(uTime * 0.11);
   vec4 z = vec4(p, 1.0); trap = 1e9;
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 13 && i < 8 + int(uFlight.x); i++) {
     z.xyz = clamp(z.xyz, -1.0, 1.0) * 2.0 - z.xyz;
     float r2 = dot(z.xyz, z.xyz);
     z *= clamp(1.0 / r2, 1.0, 4.0);
@@ -389,13 +395,30 @@ float de(vec3 p, out float trap) {
   trap = 0.3 * log(1.0 + 4.0 * trap);
   return length(z.xyz) / abs(z.w);
 }
+` + MARCH,
+    // Self-similar: flight.js scales the scene by 3 about a corner when it is close, so the dive never ends.
+    Menger: `const float CAM = 4.0, FAR = 9.0, EPS = 0.0015;
+float de(vec3 p, out float trap) {
+  vec3 q = abs(p) - 1.0;
+  float d = length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0), s = 1.0;
+  trap = 1e9;
+  for (int m = 0; m < 8; m++) {
+    vec3 a = mod(p * s, 2.0) - 1.0;
+    s *= 3.0;
+    vec3 r = abs(1.0 - 3.0 * abs(a));
+    trap = min(trap, length(a));
+    d = max(d, (min(max(r.x, r.y), min(max(r.y, r.z), max(r.z, r.x))) - 1.0) / s);
+  }
+  trap = 0.5 * trap;
+  return d;
+}
 ` + MARCH
   };
 
   const names = Object.keys(TYPES).map(name => PREFIX + name);
   const legacy = { Spektrum: 'Spectrum', Oszilloskop: 'Oscilloscope', Kreis: 'Circle', Sterne: 'Stars', Gitter: 'Grid' };
   const rename = name => typeof name === 'string' && name.startsWith(PREFIX) && legacy[name.slice(PREFIX.length)] ? PREFIX + legacy[name.slice(PREFIX.length)] : name;
-  const UNIFORMS = ['uAudio', 'uRes', 'uXf', 'uTime', 'uAngle', 'uBass', 'uMid', 'uTreb', 'uLevel', 'uKick', 'uBassBand', 'uLead', 'uHats'];
+  const UNIFORMS = ['uAudio', 'uRes', 'uXf', 'uTime', 'uAngle', 'uBass', 'uMid', 'uTreb', 'uLevel', 'uKick', 'uBassBand', 'uLead', 'uHats', 'uFlight', 'uCamPos', 'uCamFwd', 'uCamUp'];
 
   // One instance per deck: own canvas and WebGL2 context, programs compiled on first use.
   function create() {
@@ -405,6 +428,7 @@ float de(vec3 p, out float trap) {
     });
     if (!gl) return null;
     let programs, time = 0, angle = 0;
+    const flights = {};
 
     function init() {
       programs = {};
@@ -438,7 +462,8 @@ float de(vec3 p, out float trap) {
     }
 
     // fx: shared effect values (zoom, rot, warp, dx, dy); dt: seconds already scaled by fx.speed.
-    function render(name, levels, fx, dt, stems) {
+    // opts: { flight: autopilot on, flightSpeed, epoch } for the fractal types that have one.
+    function render(name, levels, fx, dt, stems, opts) {
       if (gl.isContextLost()) return;
       const { p, u } = program(name);
       time += dt; angle += (fx.rot || 0) * dt * 2;
@@ -460,6 +485,14 @@ float de(vec3 p, out float trap) {
       gl.uniform4fv(u.uBassBand, bass);
       gl.uniform4fv(u.uLead, lead);
       gl.uniform4fv(u.uHats, hats);
+      let flight = null;
+      if (opts && opts.flight && globalThis.VJFlight) {
+        const kind = name.slice(PREFIX.length);
+        flight = flights[kind] || (flights[kind] = globalThis.VJFlight.create(kind));
+        if (flight) flight.step(dt, { time, bass: bass[1], kick: kick[2], pitch: lead[3], speed: opts.flightSpeed, epoch: opts.epoch });
+      }
+      gl.uniform4f(u.uFlight, flight ? flight.extra : 0, flight ? 1 : 0, flight ? flight.fade : 1, 0);
+      if (flight) { gl.uniform3fv(u.uCamPos, flight.pos); gl.uniform3fv(u.uCamFwd, flight.fw); gl.uniform3fv(u.uCamUp, flight.up); }
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 

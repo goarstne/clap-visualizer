@@ -232,8 +232,8 @@ body.canvas-on main { display: none; }
 @media (max-width: 700px) { .tag-fx { grid-template-columns: repeat(4, minmax(0, 1fr)); } #tag-send { min-width: 110px; } }
 
 /* PERFORM: a grid of pads, coloured by what they touch (--c). Dim = off, full colour = on. */
-#perform { flex: 1; min-height: 0; display: none; padding: 5px; gap: 5px; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); }
-@media (orientation: portrait) { #perform { grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(12, minmax(0, 1fr)); } }
+#perform { flex: 1; min-height: 0; display: none; padding: 5px; gap: 5px; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(9, minmax(0, 1fr)); }
+@media (orientation: portrait) { #perform { grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(13, minmax(0, 1fr)); } }
 body.perform-on #perform { display: grid; }
 body.perform-on main, body.perform-on #tagview { display: none; }
 .pad { --c: #94a3b8; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 4px; overflow: hidden;
@@ -358,6 +358,11 @@ body.perform-on main, body.perform-on #tagview { display: none; }
             <button id="btn-lyric-tags" title="Auto mode sprays every sung line onto the graffiti wall">🥫 Tags</button>
             <button id="lyric-later">−</button><span id="lyric-offset" style="min-width:44px;text-align:center;">0.0 s</span><button id="lyric-earlier">+</button>
             <span id="song-part" style="color:var(--accent);text-transform:uppercase;"></span>
+          </div>
+          <div class="auto-row" title="Autopilot for Mandelbulb, Mandelbox and Menger: an endless flight into the fractal. − and + set the pace; New start flies somewhere else.">
+            <button id="btn-flight">🚀 Flight</button>
+            <button id="flight-slower">−</button><span id="flight-speed" style="min-width:44px;text-align:center;">1×</span><button id="flight-faster">+</button>
+            <button id="btn-respawn">↻ New start</button>
           </div>
           <div class="grid-4" id="viz-grid"></div>
           <div class="grid-4" style="margin-top:2px;">
@@ -533,7 +538,7 @@ body.perform-on main, body.perform-on #tagview { display: none; }
     { key: 'treb', label: 'Highs', min: 0, max: 3, def: 1, step: 0.05 }
   ];
 
-  const IMG_DEFAULT = { src:'', on:false, x:0, y:0, s:0.6, r:0, o:1, m:0, pulse:0, spin:0, top:false, tile:1, hue:0, wob:0, depth:0 };
+  const IMG_DEFAULT = { src:'', on:false, x:0, y:0, s:0.6, r:0, o:1, m:0, pulse:0, spin:0, top:false, tile:1, hue:0, wob:0, depth:0, mosh:0, vhs:0, glitch:0 };
   const IMG_MODES = ['Normal','Add','Screen','Mult.','Diff.','Luma'];
   const IMG_DEFS = [
     { key:'o', label:'Opacity', min:0, max:1, def:1, step:0.01 },
@@ -544,7 +549,10 @@ body.perform-on main, body.perform-on #tagview { display: none; }
     { key:'tile', label:'Tiles', min:1, max:6, def:1, step:1 },
     { key:'hue', label:'Hue', min:0, max:360, def:0, step:1 },
     { key:'wob', label:'Wobble', min:0, max:1, def:0, step:0.01 },
-    { key:'depth', label:'Cam depth cut', min:0, max:1, def:0, step:0.01 }
+    { key:'depth', label:'Cam depth cut', min:0, max:1, def:0, step:0.01 },
+    { key:'mosh', label:'Cam datamosh', min:0, max:1, def:0, step:0.01 },
+    { key:'vhs', label:'Cam VHS', min:0, max:1, def:0, step:0.01 },
+    { key:'glitch', label:'Cam glitch', min:0, max:1, def:0, step:0.01 }
   ];
   const IMG_PADS = [['r','s'], ['hue','wob']];
   const STAGE_ASPECT = 16/9;
@@ -557,7 +565,7 @@ body.perform-on main, body.perform-on #tagview { display: none; }
       xfade:0, blend:2, quant:'bar', autoBars:8, random:true, locked:false,
       fx:fx, sync:{}, scenes:Array(8).fill(null), pool:'all', favs:[],
       img:Array.from({length:5}, ()=>({...IMG_DEFAULT})),
-      stems: {drums:true, bass:true, melody:true, hats:true},
+      stems: {drums:true, bass:true, melody:true, hats:true}, flight:false, flightSpeed:1,
       tag: {pulse:false, drip:false, neon:false, glitch:false, rainbow:false, zoom:false, spin:false, drift:false, wave:false, trail:false, add:false, diff:false, melt:false}
     };
   }
@@ -1275,6 +1283,8 @@ body.perform-on main, body.perform-on #tagview { display: none; }
     press('fxreset', 'btn-fx-reset', 'hard', 'FX RESET', '↺', 'Puts all effect faders and beat links back to their defaults.'),
     { t:'cam', c:'cam', l:'CAMERA', i:'📷', d:'Shows or hides the camera slot. Without a camera slot it puts the camera of this device into the last tapped image slot.' },
     { t:'depth', c:'cam', l:'DEPTH', i:'🧍', d:'Depth cut of the camera: the background turns transparent. Set the amount with "Cam depth cut" in the controls.' },
+    mom('cmosh','CAM MOSH','👾','Datamosh on the camera while held: the picture smears along the movement and does not come back. Set the amount with "Cam datamosh" in the controls.','cam'),
+    { t:'trigk', k:'iframe', c:'cam', l:'I-FRAME', i:'🧼', d:'The moshed camera picture jumps back to the live frame, all at once.' },
     press('flip', 'btn-i-flip', 'cam', 'CAM FLIP', '🔄', 'Switches between the front and the back camera of this device.'),
     { t:'imgval', key:'spin', v:0.5, c:'image', l:'IMG SPIN', i:'🌀', d:'The last tapped image keeps rotating.' },
     { t:'imgval', key:'wob', v:0.5, c:'image', l:'IMG WOBBLE', i:'〰', d:'The last tapped image wobbles.' },
@@ -1312,6 +1322,7 @@ body.perform-on main, body.perform-on #tagview { display: none; }
       if(TAG_BLENDS.includes(p.mode) && state.tag[p.mode]) TAG_BLENDS.forEach(m => { if(m !== p.mode) state.tag[m] = false; });
       socket.sendState(state);
     }
+    else if(p.t === 'trigk') socket.send({type:'trig', k:p.k, q:'off'});
     else if(p.t === 'tagfx') socket.send({type:'trig', k:'tag', fx:p.fx, q:'off'});
     else if(p.t === 'img') { imgSel = p.n; state.img[p.n].on = !state.img[p.n].on; socket.send({type:'trig', k:'img', i:p.n, on:state.img[p.n].on, q:'off'}); }
     else if(p.t === 'cam') {
@@ -1419,6 +1430,11 @@ body.perform-on main, body.perform-on #tagview { display: none; }
     if (lines.length) { lyricLines = lines; lyricIdx = 0; renderLyricQueue(); }
   }).catch(() => {});
   onTap(el('btn-lyric-tags'), () => { state.lyricTags = state.lyricTags === false; socket.sendState(state); renderState(); });
+  const FLIGHT_SPEEDS = [0.25, 0.5, 1, 1.5, 2, 3];
+  onTap(el('btn-flight'), () => { state.flight = !state.flight; socket.sendState(state); renderState(); showToast(state.flight ? 'Flight on' : 'Flight off'); });
+  const pace = dir => { const i = FLIGHT_SPEEDS.indexOf(+state.flightSpeed); state.flightSpeed = FLIGHT_SPEEDS[Math.max(0, Math.min(FLIGHT_SPEEDS.length - 1, (i < 0 ? 2 : i) + dir))]; socket.sendState(state); renderState(); };
+  onTap(el('flight-slower'), () => pace(-1)); onTap(el('flight-faster'), () => pace(1));
+  onTap(el('btn-respawn'), () => socket.send({type:'trig',k:'respawn',q:state.quant}));
   onTap(el('btn-lyrics'), () => { state.lyrics = state.lyrics === false; socket.sendState(state); renderState(); });
   const nudge = step => { state.lyricOffset = Math.max(-3, Math.min(3, Math.round(((+state.lyricOffset || 0) + step) * 10) / 10)); socket.sendState(state); renderState(); };
   onTap(el('lyric-later'), () => nudge(-0.1)); onTap(el('lyric-earlier'), () => nudge(0.1));
@@ -1430,6 +1446,7 @@ body.perform-on main, body.perform-on #tagview { display: none; }
     updateDeckThumb('A', state.deckA); updateDeckThumb('B', state.deckB);
     if(xfade&&!xfade.isInteracting) xfade.setValue(state.xfade); updateAudibility(state.xfade);
     el('sel-autoBars').value = state.autoBars;
+    el('btn-flight').classList.toggle('active', !!state.flight); el('flight-speed').textContent = (+state.flightSpeed || 1) + '×';
     el('btn-lyrics').classList.toggle('active', state.lyrics !== false); el('btn-lyric-tags').classList.toggle('active', state.lyricTags !== false); el('lyric-offset').textContent = (+state.lyricOffset || 0).toFixed(1) + ' s';
     el('sel-blend').value = [...el('sel-blend').options].map(o=>parseFloat(o.value)).reduce((b,v)=>Math.abs(v-state.blend)<Math.abs(b-state.blend)?v:b);
     el('btn-random').textContent = state.random ? '🎲 ON' : '🔁 OFF'; el('btn-random').classList.toggle('active', state.random);

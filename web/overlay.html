@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <title>CLAP Visualizer - Overlay</title>
+  <!-- OBS browser source (1920x1080, transparent): artist, title and tempo of the deck on air from djay Pro
+       (tools/djay-bridge.js). It appears for 10 s when a track starts; ?always=1 keeps it on screen. -->
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+    #card {
+      position: fixed; left: 4vw; bottom: 7vh; max-width: 70vw; padding: 1.2vh 2vw 1.4vh; color: #fff;
+      font-family: "Arial Black", "Helvetica Neue", Arial, sans-serif; background: rgba(8, 8, 14, 0.72);
+      border-left: 0.6vh solid #38bdf8; border-radius: 0.6vh; transform: translateX(-110%); opacity: 0;
+      transition: transform 0.6s cubic-bezier(.2, .9, .2, 1), opacity 0.6s;
+    }
+    #card.on { transform: none; opacity: 1; }
+    #title { font-size: 4.4vh; font-weight: 900; line-height: 1.1; text-shadow: 0 0 0.6vh #000; }
+    #artist { font-size: 2.6vh; font-weight: 700; color: #cbd5e1; margin-top: 0.4vh; }
+    #meta { font: 600 1.7vh system-ui, sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #38bdf8; margin-top: 0.8vh; }
+    #title:empty, #artist:empty, #meta:empty { display: none; }
+  </style>
+</head>
+<body>
+  <div id="card"><div id="title"></div><div id="artist"></div><div id="meta"></div></div>
+  <script src="ws.js"></script>
+  <script>
+    const card = document.getElementById('card'), always = new URLSearchParams(location.search).has('always');
+    const text = (id, value) => { document.getElementById(id).textContent = value; };
+    let track = '', hide;
+    new VisualizerSocket({ role: 'remote', onMessage: m => {
+      if (!m || m.type !== 'djay' || !m.song) return;
+      const { title, artist } = m.song, meta = [m.bpm ? Math.round(m.bpm) + ' BPM' : '', m.segment].filter(Boolean).join(' · ');
+      text('meta', meta);
+      if (!title || title + '\n' + artist === track) return;
+      track = title + '\n' + artist; text('title', title); text('artist', artist);
+      card.classList.add('on'); clearTimeout(hide);
+      if (!always) hide = setTimeout(() => card.classList.remove('on'), 10000);
+    } });
+  </script>
+</body>
+</html>

@@ -67,6 +67,14 @@ Momentary keys use 1 on press, 0 on release:
 
 Displays clear momentary states on disconnect. The remote releases on pointer cancellation, blur and visibility changes.
 
+## Camera mosh
+
+The three faders above work on the camera picture of every camera slot (the largest value counts) and need WebGL2 float targets for the mosh (without them VHS and glitch still work). The moment `m.cmosh` (pad **CAM MOSH**) moshes while held, whatever the fader says: no refresh, bigger vectors. The trigger `{"type":"trig","k":"iframe","q":"off"}` (pad **I-FRAME**, pending key `iframe`) brings the live frame back everywhere at once; a new Auto look sends it too. One run per camera frame (`requestVideoFrameCallback`), so a 30 fps camera under a 60 fps page does not show a frame twice.
+
+## Fractal flight
+
+`flight` (boolean, default off) switches the autopilot of `web/flight.js` on for the raymarched fractals; `flightSpeed` is 0.25, 0.5, 1, 1.5, 2 or 3. With Auto and a song (prepared or live from djay) the song part scales the pace: calm in breaks, faster in the chorus. The trigger `{"type":"trig","k":"respawn","q":"bar"}` starts a new flight (quantized like the others; pending key `respawn`). The camera dives to a point on the surface at a speed proportional to the distance from it, so it never touches a wall; the kick pushes it forward and widens the picture, the pitch of the lead rolls it. Mandelbulb and Mandelbox fade out and start again when float32 runs out (about once a minute at speed 1); Menger is self-similar and scales the scene by 3 about a corner, so it never ends. The shader reads `uFlight` (x extra iterations, y on, z fade), `uCamPos`, `uCamFwd`, `uCamUp`. The distance estimators in `flight.js` copy the GLSL ones and must stay in step.
+
 ## Quantized triggers and feedback
 
 ```json
@@ -153,6 +161,9 @@ A remote announces its camera with `on` (false when it stops; displays then drop
 | `pulse`, `spin` | 0..1, -2..2 | 0, 0 | Bass scale, rotation (1 = half turn/second) |
 | `tile`, `hue`, `wob` | 1..6, 0..360, 0..1 | 1, 0, 0 | n×n tiles, hue, distortion |
 | `depth` | 0..1 | 0 | Camera slots only: depth cut, far parts turn transparent (0 = off) |
+| `mosh` | 0..1 | 0 | Camera slots only: datamosh (`web/camfx.js`). Block matching on a 1/8 luma copy, 16 px macroblocks; the last output is smeared along each block's vector. Higher = longer lasting (less refresh and bleed) and bigger vectors |
+| `vhs` | 0..1 | 0 | Camera slots only: tape look: wobble, tracking band, chroma smeared to the right, grain, dropouts, head-switching noise |
+| `glitch` | 0..1 | 0 | Camera slots only: shifted rows and blocks, split colours; the kick makes it stronger, the bass splits the colours |
 | `top` | Boolean | false | Render above effects |
 
 Landscape has four independently scrolling columns: decks/browser; performance/shots; image stage; scenes/effects. Portrait uses two columns and page scrolling. Four effect XY pads store assignments/spring mode in `vstvis_pads`; two image pads affect the selected image. Stage assumes 16:9; other ratios match relative positions, not exact pixels.
@@ -176,7 +187,7 @@ if (tags.render(now, state.tag, pulse, clock)) params.tag = tags.canvas; // 1280
 params.tagBlend = 0; // 1 add, 2 difference, 3 melt
 ```
 
-`ShaderViz.names` contains nine `◆ ` presets: Spectrum, Oscilloscope, Circle, Tunnel, Plasma, Stars, Grid and the raymarched 3D fractals Mandelbulb and Mandelbox. German names from older projects are mapped on load. A 1024-sample FFT provides a 512×2 texture (log spectrum 30 Hz..16 kHz, waveform) alongside Clubber-style 4D modulation vectors `uKick`, `uBassBand`, `uLead`, `uHats` (`vec4 [energy, envelope, trigger, pitch]`, each the mean over the FFT bins of 25..120 Hz, 65..390 Hz, 370..1050 Hz and 830 Hz..16 kHz, energy scaled by an auto gain so it does not depend on volume) for musical transient punches (`.z`, spectral flux above its own recent mean) and harmonic pitch tracking (`.w`). Camera controls use zoom/rotation/warp/displacement. dt is already speed-scaled.
+`ShaderViz.names` contains ten `◆ ` presets: Spectrum, Oscilloscope, Circle, Tunnel, Plasma, Stars, Grid and the raymarched 3D fractals Mandelbulb, Mandelbox and Menger. German names from older projects are mapped on load. A 1024-sample FFT provides a 512×2 texture (log spectrum 30 Hz..16 kHz, waveform) alongside Clubber-style 4D modulation vectors `uKick`, `uBassBand`, `uLead`, `uHats` (`vec4 [energy, envelope, trigger, pitch]`, each the mean over the FFT bins of 25..120 Hz, 65..390 Hz, 370..1050 Hz and 830 Hz..16 kHz, energy scaled by an auto gain so it does not depend on volume) for musical transient punches (`.z`, spectral flux above its own recent mean) and harmonic pitch tracking (`.w`). Camera controls use zoom/rotation/warp/displacement. dt is already speed-scaled.
 
 PostFX params: `mix`, effect/color values, `invert`/`flash`/`black` (0..1), five `layers`, three touch points `{x,y,a}`, `time` seconds. Pipeline: touch distortion → mirror/kaleidoscope → A/B mix → normal images → graffiti tags (`tag`, a canvas with alpha, uploaded each frame while shown) → RGB split → color → trails → top images → touch light → flash → blackout. Defaults reproduce A; srcB may be null.
 

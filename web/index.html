@@ -128,13 +128,19 @@
   <script src="vendor/butterchurnPresetsExtra.min.js"></script>
   <script src="ws.js"></script>
   <script src="postfx.js"></script>
+  <script src="flight.js"></script>
   <script src="viz.js"></script>
   <script src="tags.js"></script>
   <script src="cam.js"></script>
   <script src="depth.js"></script>
+  <script src="camfx.js"></script>
   <script src="engine.js"></script>
+  <script src="input.js"></script>
   <script>
     window.vj = VJEngine.start();
+    // Hosts without the plugin (tools/djay-bridge.js): analyse the sound of this input, e.g. ?input=BlackHole.
+    const input = new URLSearchParams(location.search).get('input');
+    if (vj && input !== null) VJInput.start(vj, input).catch(error => console.warn('input:', error.message));
     const sound = document.getElementById('sound'); let asleep;
     // Inside the start page (display + remote) the switch stays visible.
     if (parent !== window) document.body.classList.add('embedded');

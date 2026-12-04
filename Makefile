@@ -41,6 +41,8 @@ test: all
 	node tools/webtest.js
 	node tools/linktest.js
 	node tools/livetest.js
+	node tools/djaytest.js
+	node tools/flighttest.js
 	tools/guitest build/clapvisualizer.clap
 
 # Copies the images into the web directory and writes the list the pages load.
