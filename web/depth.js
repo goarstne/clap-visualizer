@@ -4,7 +4,7 @@
  * worker, so the display keeps its frame rate. The runtime and the model are not part of the
  * repository; `make depth` fetches them into vendor/depth/. Without them the camera stays flat.
  *
- * API: VJDepth.create(onDepth) -> {feed(video)}; onDepth(map, size) gets size*size bytes,
+ * API: VJDepth.create(onDepth) -> {feed(video), once(picture)}; onDepth(map, size) gets size*size bytes,
  * row 0 at the top, 255 = nearest.
  */
 (function (root) {
@@ -29,7 +29,8 @@
     const pixels = SIZE * SIZE, map = new Uint8Array(pixels);
     let session = null, busy = false, failed = false, low = 0, high = 1, first = true;
 
-    async function run(video) {
+    // Raw model output (relative depth, higher = nearer) for a picture, a video frame or a canvas.
+    async function infer(video) {
       if (!session) {
         await script(DIR + 'ort.wasm.min.js');
         Object.assign(root.ort.env.wasm, { wasmPaths: DIR, proxy: true, numThreads: root.crossOriginIsolated ? THREADS : 1 });
@@ -42,7 +43,11 @@
       const input = new Float32Array(3 * pixels);
       for (let i = 0; i < pixels; i++) for (let c = 0; c < 3; c++) input[c * pixels + i] = (rgba[i * 4 + c] / 255 - MEAN[c]) / STD[c];
       const output = await session.run({ [session.inputNames[0]]: new root.ort.Tensor('float32', input, [1, 3, SIZE, SIZE]) });
-      const depth = output[session.outputNames[0]].data;
+      return output[session.outputNames[0]].data;
+    }
+
+    async function run(video) {
+      const depth = await infer(video);
       let min = Infinity, max = -Infinity;
       for (let i = 0; i < pixels; i++) { if (depth[i] < min) min = depth[i]; if (depth[i] > max) max = depth[i]; }
       // The model gives relative depth, so every map is stretched to 0..1. Range and map are
@@ -56,6 +61,21 @@
 
     return {
       get failed() { return failed; },
+      // One finished map of a still picture (size*size bytes, 255 = nearest), stretched to 0..1 and not
+      // smoothed over time. Waits for a running live map; rejects when the model is missing.
+      async once(source) {
+        if (failed) throw new Error('depth model missing');
+        while (busy) await new Promise(r => setTimeout(r, 100));
+        busy = true;
+        try {
+          const depth = await infer(source), out = new Uint8Array(pixels);
+          let min = Infinity, max = -Infinity;
+          for (let i = 0; i < pixels; i++) { if (depth[i] < min) min = depth[i]; if (depth[i] > max) max = depth[i]; }
+          const scale = 255 / Math.max(1e-6, max - min);
+          for (let i = 0; i < pixels; i++) out[i] = (depth[i] - min) * scale;
+          return out;
+        } catch (error) { failed = true; throw error; } finally { busy = false; }
+      },
       // Call every frame the depth is needed; frames arriving during a run are skipped.
       feed(video) {
         if (busy || failed) return;

@@ -696,7 +696,7 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     { key: 'treb', label: 'Highs', min: 0, max: 3, def: 1, step: 0.05 }
   ];
 
-  const IMG_DEFAULT = { src:'', on:false, x:0, y:0, s:0.6, r:0, o:1, m:0, pulse:0, spin:0, top:false, tile:1, hue:0, wob:0, depth:0, sx:1, sy:1, alphaReact:0, stretchReact:0, mirror:0, flipX:false, flipY:false, invert:false, pin:false, oscReact:false, mosh:0, vhs:0, glitch:0 };
+  const IMG_DEFAULT = { src:'', on:false, x:0, y:0, s:0.6, r:0, o:1, m:0, pulse:0, spin:0, top:false, tile:1, hue:0, wob:0, depth:0, sx:1, sy:1, alphaReact:0, stretchReact:0, mirror:0, flipX:false, flipY:false, invert:false, pin:false, oscReact:false, mosh:0, vhs:0, glitch:0, par:0, parMode:0 };
   const IMG_MODES = ['Normal','Add','Screen','Mult.','Diff.','Luma'];
   const IMG_DEFS = [
     { key:'o', label:'Opacity', min:0, max:1, def:1, step:0.01 },
@@ -710,7 +710,9 @@ button.hold.on { background: #a855f7; color: #0b0614; box-shadow: 0 0 18px rgba(
     { key:'depth', label:'Cam depth cut', min:0, max:1, def:0, step:0.01 },
     { key:'mosh', label:'Cam datamosh', min:0, max:1, def:0, step:0.01 },
     { key:'vhs', label:'Cam VHS', min:0, max:1, def:0, step:0.01 },
-    { key:'glitch', label:'Cam glitch', min:0, max:1, def:0, step:0.01 }
+    { key:'glitch', label:'Cam glitch', min:0, max:1, def:0, step:0.01 },
+    { key:'par', label:'Depth parallax', min:0, max:1, def:0, step:0.01 },
+    { key:'parMode', label:'Parallax 0 orbit · 1 sway · 2 nod · 3 beat', min:0, max:3, def:0, step:1 }
   ];
   const IMG_PADS = [['r','s'], ['hue','wob']];
   const STAGE_ASPECT = 16/9;

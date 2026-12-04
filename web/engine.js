@@ -14,7 +14,7 @@
   const imgRanges = {
     x: [-1.5, 1.5, 0], y: [-1.5, 1.5, 0], s: [0.05, 4, 0.6], r: [-31.4, 31.4, 0],
     o: [0, 1, 1], pulse: [0, 1, 0], spin: [-2, 2, 0], tile: [1, 6, 1], hue: [0, 360, 0], wob: [0, 1, 0], depth: [0, 1, 0],
-    sx: [0.3, 3, 1], sy: [0.3, 3, 1], alphaReact: [0, 1, 0], stretchReact: [0, 1, 0], mirror: [0, 3, 0],
+    sx: [0.3, 3, 1], sy: [0.3, 3, 1], alphaReact: [0, 1, 0], stretchReact: [0, 1, 0], mirror: [0, 3, 0], par: [0, 1, 0], parMode: [0, 3, 0],
     // Camera picture: datamosh, VHS tape, glitch (camfx.js)
     mosh: [0, 1, 0], vhs: [0, 1, 0], glitch: [0, 1, 0]
   };
@@ -22,7 +22,7 @@
   const imgDefault = () => ({
     src: '', on: false, x: 0, y: 0, s: 0.6, r: 0, o: 1, m: 0, pulse: 0, spin: 0, top: false, tile: 1, hue: 0, wob: 0, depth: 0,
     sx: 1, sy: 1, alphaReact: 0, stretchReact: 0, mirror: 0, flipX: false, flipY: false, invert: false, pin: false, oscReact: false,
-    mosh: 0, vhs: 0, glitch: 0
+    mosh: 0, vhs: 0, glitch: 0, par: 0, parMode: 0
   });
   const autoCfgDefault = () => ({
     presets: true, looks: true, fills: true, images: true, tags: true,
@@ -95,6 +95,7 @@
       layer.invert = !!layer.invert;
       layer.pin = !!layer.pin; layer.oscReact = !!layer.oscReact;
       layer.mirror = [0, 1, 2, 3].includes(Math.round(layer.mirror)) ? Math.round(layer.mirror) : 0;
+      layer.parMode = Math.round(layer.parMode);
       layer.m = [0, 1, 2, 3, 4, 5].includes(layer.m) ? layer.m : 0;
       return layer;
     });
@@ -228,7 +229,7 @@
         timeByteArrayR: new Uint8Array(1024)
       };
       this.pending = new Map(); this.thumbs = new Set(); this.held = {};
-      this.pictures = []; this.images = ['', '', '', '', '']; this.imgHeld = [];
+      this.pictures = []; this.stills = []; this.depthDone = []; this.images = ['', '', '', '', '']; this.imgHeld = [];
       this.layerNow = this.state.img.map(layer => ({ ...layer, gain: 0, angle: 0, shot: null }));
       this.touch = [0, 1, 2].map(() => ({ x: 0, y: 0, on: false, a: 0 }));
       // Live camera for image slots set to '@cam': a phone's stream (cam.js), else a webcam on this computer.
@@ -467,7 +468,7 @@
         if (!src || src === CAM) { this.fx.setImage(i, null); return; }
         // ponytail: full-size upload, images beyond the GPU texture limit (4096+) stay blank; downscale via canvas if needed.
         const image = new Image();
-        image.onload = () => { if (this.images[i] === src) this.fx.setImage(i, image); };
+        image.onload = () => { if (this.images[i] === src) { this.stills[i] = image; this.depthDone[i] = ''; this.fx.setImage(i, image); } };
         image.src = 'pictures/' + encodeURIComponent(src);
       });
     }
@@ -516,7 +517,7 @@
       }
       this.images.forEach((src, i) => { if (src === CAM) this.fx.setImage(i, source); });
       // The depth model only runs while a camera slot uses it.
-      if (this.depth && this.state.img.some(layer => layer.src === CAM && layer.depth > 0)) this.depth.feed(video);
+      if (this.depth && this.state.img.some(layer => layer.src === CAM && (layer.depth > 0 || layer.par > 0))) this.depth.feed(video);
     }
 
     sendState() { this.socket.send({ type: 'state', ...this.state }); }
@@ -884,8 +885,43 @@
       if (held.glitch) fx.rgb = Math.max(fx.rgb, 0.5);
     }
 
+    // View offset for a layer's depth parallax: the virtual camera circles, sways, nods or swings with the bar.
+    parallax(layer, i, time, beat, beatHit) {
+      if (!(layer.par > 0)) return { par: 0 };
+      const t = time / 1000, a = 1 + 0.5 * beatHit;
+      const [x, y] = [[Math.cos(t * 0.6), 0.6 * Math.sin(t * 0.6)], [Math.sin(t * 0.5), 0.2 * Math.sin(t * 0.9)],
+        [0.25 * Math.sin(t * 0.4), Math.sin(t * 0.7)], [Math.sin(beat * Math.PI / 2), 0.5 * beatHit]][layer.parMode] || [0, 0];
+      return { par: layer.par, parX: x * a, parY: y * a, cam: layer.src === CAM };
+    }
+
+    // A still picture with parallax gets its depth once from the camera's depth model, packed into the
+    // alpha channel of its texture (the layer shader reads it from there). No model: it stays flat.
+    pictureDepth() {
+      if (!this.depth || this.depthBusy || !this.fx) return;
+      const i = this.images.findIndex((src, k) => src && src !== CAM && this.stills[k] && this.state.img[k].par > 0 && this.depthDone[k] !== src);
+      if (i < 0) return;
+      const src = this.images[i], image = this.stills[i];
+      this.depthBusy = true;
+      this.depth.once(image).then(map => {
+        if (this.images[i] !== src) return;
+        const size = root.VJDepth.SIZE, w = Math.min(1280, image.naturalWidth), h = Math.max(1, Math.round(w * image.naturalHeight / image.naturalWidth));
+        const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }), context = canvas.getContext('2d', { willReadFrequently: true });
+        context.drawImage(image, 0, 0, w, h);
+        const data = context.getImageData(0, 0, w, h), px = data.data;
+        for (let y = 0; y < h; y++) {
+          const fy = Math.min(size - 1.001, Math.max(0, (y + 0.5) / h * size - 0.5)), y0 = Math.floor(fy), ty = fy - y0;
+          for (let x = 0; x < w; x++) {
+            const fx = Math.min(size - 1.001, Math.max(0, (x + 0.5) / w * size - 0.5)), x0 = Math.floor(fx), tx = fx - x0, k = y0 * size + x0;
+            px[(y * w + x) * 4 + 3] = (map[k] * (1 - tx) + map[k + 1] * tx) * (1 - ty) + (map[k + size] * (1 - tx) + map[k + size + 1] * tx) * ty;
+          }
+        }
+        this.fx.setImage(i, data);
+      }).catch(() => {}).finally(() => { this.depthDone[i] = src; this.depthBusy = false; });
+    }
+
     // Smoothed image layers for this frame, in the units PostFX expects.
     layers(dt, time = performance.now(), beatPulse = 0, beat = 0) {
+      if (this.stills) this.pictureDepth();
       const amount = 1 - Math.exp(-dt / 0.06), fade = 1 - Math.exp(-dt / 0.12);
       const bass = this.spectrum ? this.spectrum.bass : 0;
       const kick = this.spectrum && this.spectrum.bands ? this.spectrum.bands.kick[2] : 0;
@@ -955,7 +991,8 @@
           sx: dynSx, sy: dynSy, flipX: effFlipX, flipY: effFlipY, mirror: effMirror, invert: effInvert,
           o: now.o * now.gain * opacity * reactAlpha * oscAlpha, m: layer.m, top: layer.top, tile: effTile,
           hue: effHue, wob: Math.min(1, now.wob + oscWob),
-          depth: layer.src === CAM ? layer.depth : 0
+          depth: layer.src === CAM ? layer.depth : 0,
+          ...this.parallax(layer, i, time, beat, beatHit)
         };
       });
     }

@@ -196,3 +196,12 @@ params.tagBlend = 0; // 1 add, 2 difference, 3 melt
 PostFX params: `mix`, effect/color values, `invert`/`flash`/`black` (0..1), five `layers`, three touch points `{x,y,a}`, `time` seconds. Pipeline: touch distortion → mirror/kaleidoscope → A/B mix → normal images → graffiti tags (`tag`, a canvas with alpha, uploaded each frame while shown) → RGB split → color → trails → top images → touch light → flash → blackout. Defaults reproduce A; srcB may be null.
 
 Butterchurn hooks wrap `presetEquationRunner.runFrameEquations` and modify `mdVSFrame`; reinstall after every load. `render({audioLevels, elapsedTime})` uses seconds; freeze with a tiny nonzero value because zero means unspecified. Color/inversion run through PostFX. Render hidden decks immediately before mixing.
+
+## Depth parallax
+
+Every image slot has `par` (0 to 1, strength) and `parMode` (0 orbit, 1 sway, 2 nod, 3 beat swing), both settable as `img.<slot>.par` / `img.<slot>.parMode` controls. With `par` above 0 the layer shader moves a virtual camera over the picture's depth map: the near plane stays, the background slides, the strength grows with the kick. Camera slots use the live depth map of `depth.js`; a still picture gets its depth once from the same model (`VJDepth.once`), packed into the alpha channel of its texture. Without the model (`make depth`) the picture only shifts as a whole.
+
+## ISF shaders
+
+`web/isf/*.fs` ([ISF](https://isf.video) generators) are listed in `web/isf/index.json` by `tools/isfindex.py` (`make isf`) and join `ShaderViz.names` as `◆ ISF · <file>`, so presets, pools, favourites and the controller treat them like the built-in shaders. `viz.js` turns the file into GLSL ES 3.00 (inputs become uniforms with their `DEFAULT`, `texture2D` and `gl_FragColor` are mapped, names that clash with ES 3 built-ins are renamed), runs all passes (render targets, persistent ones too; the last pass is the picture) and feeds `TIME` with the shared speed plus a jump on the kick. Image inputs are not supported. A file that does not compile draws black and logs the reason.
+

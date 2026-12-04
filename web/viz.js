@@ -416,6 +416,54 @@ float de(vec3 p, out float trap) {
   };
 
   const names = Object.keys(TYPES).map(name => PREFIX + name);
+
+  // ---- ISF generators (https://isf.video): single-pass .fs shaders with a JSON header. web/isf/index.json
+  // is written by tools/isfindex.py (`make isf`) and holds name, credit, inputs and source of each.
+  // Inputs keep their DEFAULT; TIME runs with the shared speed and jumps on the kick. Image inputs,
+  // extra passes and persistent buffers are not supported (the indexer leaves such files out).
+  const ISF_PREFIX = PREFIX + 'ISF · ', ISF = {};
+  const ISF_HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+uniform float TIME, TIMEDELTA;
+uniform vec2 RENDERSIZE;
+uniform int PASSINDEX, FRAMEINDEX;
+in vec2 vUv;
+out vec4 outColor;
+#define isf_FragNormCoord vUv
+#define IMG_NORM_PIXEL(i, uv) texture(i, uv)
+#define IMG_PIXEL(i, px) texture(i, (px) / RENDERSIZE)
+#define IMG_THIS_NORM_PIXEL(i) texture(i, vUv)
+#define IMG_THIS_PIXEL(i) texture(i, vUv)
+#define IMG_SIZE(i) RENDERSIZE
+`;
+  const ISF_TYPES = { float: 'float', long: 'int', bool: 'bool', event: 'bool', color: 'vec4', point2D: 'vec2', audio: 'sampler2D', audioFFT: 'sampler2D' };
+  const targetsOf = entry => [...new Set((entry.passes || []).slice(0, -1).map(pass => pass.TARGET).filter(Boolean))];
+  function isfSource(entry) {
+    const decl = entry.inputs.map(input => `uniform ${ISF_TYPES[input.TYPE]} ${input.NAME};\n`).join('')
+      + targetsOf(entry).map(name => `uniform sampler2D ${name};\n`).join('');
+    const body = entry.source.replace(/^\s*#version.*$/gm, '').replace(/\bgl_FragColor\b/g, 'outColor').replace(/\btexture2D\b/g, 'texture');
+    // GLSL ES 3 has more built-ins than ES 1: a shader that defines its own `round` or `tanh` keeps working.
+    const clash = ['round', 'trunc', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'transpose', 'inverse', 'determinant']
+      .filter(fn => new RegExp('\\b(float|vec[234]|mat[234])\\s+' + fn + '\\s*\\(').test(body)).map(fn => `#define ${fn} isf_${fn}\n`).join('');
+    return ISF_HEAD + decl + clash + '#line 1\n' + body;
+  }
+  function addISF(list) {
+    for (const entry of list) {
+      const name = ISF_PREFIX + entry.name;
+      if (ISF[name] || !entry.inputs.every(input => ISF_TYPES[input.TYPE])) continue;
+      ISF[name] = entry; names.push(name);
+    }
+  }
+  // shortcut: synchronous request, so both pages know the names before the engine starts; upgrade to a
+  // promise the pages wait for if the index grows beyond a few hundred KB.
+  if (typeof XMLHttpRequest !== 'undefined' && typeof location !== 'undefined' && /^https?:/.test(location.protocol)) {
+    try {
+      const request = new XMLHttpRequest();
+      request.open('GET', new URL('isf/index.json', location.href).href, false); request.send();
+      if (request.status === 200) addISF(JSON.parse(request.responseText));
+    } catch (e) { /* no ISF shaders installed */ }
+  }
   const legacy = { Spektrum: 'Spectrum', Oszilloskop: 'Oscilloscope', Kreis: 'Circle', Sterne: 'Stars', Gitter: 'Grid' };
   const rename = name => typeof name === 'string' && name.startsWith(PREFIX) && legacy[name.slice(PREFIX.length)] ? PREFIX + legacy[name.slice(PREFIX.length)] : name;
   const UNIFORMS = ['uAudio', 'uRes', 'uXf', 'uTime', 'uAngle', 'uBass', 'uMid', 'uTreb', 'uLevel', 'uKick', 'uBassBand', 'uLead', 'uHats', 'uFlight', 'uCamPos', 'uCamFwd', 'uCamUp'];
@@ -453,19 +501,43 @@ float de(vec3 p, out float trap) {
       };
       const p = gl.createProgram();
       gl.attachShader(p, compile(gl.VERTEX_SHADER, VERT));
-      gl.attachShader(p, compile(gl.FRAGMENT_SHADER, HEAD + TYPES[name.slice(PREFIX.length)]));
+      gl.attachShader(p, compile(gl.FRAGMENT_SHADER, ISF[name] ? isfSource(ISF[name]) : HEAD + TYPES[name.slice(PREFIX.length)]));
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(name + ': ' + gl.getProgramInfoLog(p));
       const u = {};
       for (const key of UNIFORMS) u[key] = gl.getUniformLocation(p, key);
-      return programs[name] = { p, u };
+      const isf = ISF[name] ? { frame: 0, audio: [], locs: new Map(), entry: ISF[name], targets: new Map() } : null;
+      if (isf) {
+        for (const key of ['TIME', 'TIMEDELTA', 'RENDERSIZE', 'PASSINDEX', 'FRAMEINDEX']) u[key] = gl.getUniformLocation(p, key);
+        targetsOf(ISF[name]).forEach((target, k) => isf.targets.set(target, { loc: gl.getUniformLocation(p, target), unit: 4 + k, size: [0, 0] }));
+        ISF[name].inputs.forEach(input => {
+          const loc = gl.getUniformLocation(p, input.NAME); isf.locs.set(input, loc);
+          if (input.TYPE === 'audio' || input.TYPE === 'audioFFT') {
+            gl.activeTexture(gl.TEXTURE1 + isf.audio.length);
+            const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            isf.audio.push({ input, loc, tex, unit: isf.audio.length + 1 });
+            gl.activeTexture(gl.TEXTURE0);
+          }
+        });
+      }
+      return programs[name] = { p, u, isf };
     }
 
     // fx: shared effect values (zoom, rot, warp, dx, dy); dt: seconds already scaled by fx.speed.
     // opts: { flight: autopilot on, flightSpeed, epoch } for the fractal types that have one.
     function render(name, levels, fx, dt, stems, opts) {
       if (gl.isContextLost()) return;
-      const { p, u } = program(name);
+      let compiled;
+      try { compiled = program(name); } catch (error) {
+        // A broken ISF file must not stop the show: remember it, draw black, say so once.
+        if (!ISF[name]) throw error;
+        console.warn(error.message); programs[name] = { broken: true };
+        compiled = programs[name];
+      }
+      if (compiled.broken) { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); return; }
+      const { p, u } = compiled;
       time += dt; angle += (fx.rot || 0) * dt * 2;
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.useProgram(p);
@@ -493,7 +565,89 @@ float de(vec3 p, out float trap) {
       }
       gl.uniform4f(u.uFlight, flight ? flight.extra : 0, flight ? 1 : 0, flight ? flight.fade : 1, 0);
       if (flight) { gl.uniform3fv(u.uCamPos, flight.pos); gl.uniform3fv(u.uCamFwd, flight.fw); gl.uniform3fv(u.uCamUp, flight.up); }
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (compiled.isf) isfFrame(compiled, levels, dt, kick);
+      else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    // Render targets of an ISF file (persistent ones keep their picture to the next frame): two textures
+    // each, one is read while the other is drawn into. FLOAT targets are 32 bit where the browser can.
+    const floatTargets = () => !!gl.getExtension('EXT_color_buffer_float');
+    function sizeOf(expression, fallback) {
+      if (typeof expression === 'number') return Math.max(1, Math.round(expression));
+      const text = String(expression || '').replace(/\$WIDTH/g, canvas.width).replace(/\$HEIGHT/g, canvas.height);
+      if (!/^[\d+\-*\/().\s]+$/.test(text)) return fallback;
+      try { return Math.max(1, Math.round(Function('return (' + text + ')')()) || fallback); } catch (e) { return fallback; }
+    }
+    function ensureTarget(isf, name, pass) {
+      const t = isf.targets.get(name), w = sizeOf(pass.WIDTH, canvas.width), h = sizeOf(pass.HEIGHT, canvas.height);
+      if (t.tex && t.size[0] === w && t.size[1] === h) return t;
+      for (const old of t.tex || []) gl.deleteTexture(old);
+      for (const old of t.fbo || []) gl.deleteFramebuffer(old);
+      // 32 bit where the browser can draw into it, else 8 bit.
+      const make = float => {
+        t.tex = []; t.fbo = [];
+        for (let k = 0; k < 2; k++) {
+          gl.activeTexture(gl.TEXTURE0 + t.unit);
+          const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, float ? gl.RGBA32F : gl.RGBA8, w, h, 0, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, null);
+          const filter = float ? gl.NEAREST : gl.LINEAR;
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+          t.tex.push(tex); t.fbo.push(fbo);
+          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false;
+          gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        }
+        return true;
+      };
+      t.size = [w, h]; t.cur = 0;
+      if (!(pass.FLOAT && floatTargets() && make(true))) {
+        for (const old of t.tex || []) gl.deleteTexture(old);
+        for (const old of t.fbo || []) gl.deleteFramebuffer(old);
+        make(false);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return t;
+    }
+
+    function isfFrame({ u, isf }, levels, dt, kick) {
+      gl.uniform1f(u.TIME, time + 0.5 * kick[1]); gl.uniform1f(u.TIMEDELTA, dt);
+      gl.uniform1i(u.FRAMEINDEX, isf.frame++);
+      for (const input of isf.entry.inputs) {
+        const loc = isf.locs.get(input);
+        if (!loc) continue;
+        const value = input.DEFAULT !== undefined ? input.DEFAULT : input.TYPE === 'color' ? [1, 1, 1, 1] : input.TYPE === 'point2D' ? [0, 0] : 0;
+        if (input.TYPE === 'float') gl.uniform1f(loc, value);
+        else if (input.TYPE === 'long') gl.uniform1i(loc, value);
+        else if (input.TYPE === 'bool' || input.TYPE === 'event') gl.uniform1i(loc, value ? 1 : 0);
+        else if (input.TYPE === 'color') gl.uniform4fv(loc, value);
+        else if (input.TYPE === 'point2D') gl.uniform2fv(loc, value);
+      }
+      // audio: the waveform, audioFFT: the spectrum, one row of luminance each (rows of viz.js's own texture).
+      for (const { loc, input, tex, unit } of isf.audio) {
+        gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex);
+        const row = input.TYPE === 'audio' ? 1 : 0;
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, BINS, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, levels.tex.subarray(row * BINS, (row + 1) * BINS));
+        gl.uniform1i(loc, unit);
+      }
+      const passes = isf.entry.passes && isf.entry.passes.length ? isf.entry.passes : [{}];
+      // The last pass is the picture, whatever its TARGET is called (usually "finalOutput").
+      const last = passes.length - 1;
+      passes.forEach((pass, index) => { if (pass.TARGET && index < last) ensureTarget(isf, pass.TARGET, pass); });
+      passes.forEach((pass, index) => {
+        // Every target is read at its latest picture; the pass draws into the other texture.
+        for (const t of isf.targets.values()) { gl.activeTexture(gl.TEXTURE0 + t.unit); gl.bindTexture(gl.TEXTURE_2D, t.tex[t.cur]); gl.uniform1i(t.loc, t.unit); }
+        const target = pass.TARGET && index < last ? isf.targets.get(pass.TARGET) : null, size = target ? target.size : [canvas.width, canvas.height];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.fbo[1 - target.cur] : null);
+        gl.viewport(0, 0, size[0], size[1]);
+        gl.uniform2f(u.RENDERSIZE, size[0], size[1]); gl.uniform1i(u.PASSINDEX, index);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        if (target) target.cur = 1 - target.cur;
+      });
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.activeTexture(gl.TEXTURE0);
     }
 
     canvas.addEventListener('webglcontextlost', event => event.preventDefault());
@@ -506,5 +660,5 @@ float de(vec3 p, out float trap) {
     };
   }
 
-  return { names, rename, analyze, splitStems, create, noteName };
+  return { names, rename, analyze, splitStems, create, noteName, addISF, isfSource };
 });

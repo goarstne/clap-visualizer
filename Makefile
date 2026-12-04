@@ -13,7 +13,7 @@ LINK := -DLINK_PLATFORM_LINUX=1 -isystem third_party/link/include -isystem third
 # Folder with the images for the five image buttons (jpg, jpeg, png, webp).
 PICTURES ?= Pictues
 
-.PHONY: all test install clean pictures depth
+.PHONY: all test install clean pictures depth isf
 all: build/clapvisualizer.clap build/clapvisualizer-live tools/fakehost tools/guitest tools/linkpeer
 
 build/clapvisualizer.clap: plugin/clapvisualizer.cpp $(HEADERS)
@@ -51,6 +51,11 @@ pictures:
 	if [ -d "$(PICTURES)" ]; then find "$(PICTURES)" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -exec cp {} web/pictures/ \; ; fi
 	python3 -c 'import json, os; names = sorted(os.listdir("web/pictures")); open("web/pictures/index.json", "w").write(json.dumps(names))'
 
+# Indexes the ISF generators in web/isf/ (see web/isf/README.md); ISF_DIR=/path copies more .fs files in first.
+isf:
+	if [ -n "$(ISF_DIR)" ]; then cp "$(ISF_DIR)"/*.fs web/isf/; fi
+	python3 tools/isfindex.py web/isf
+
 # Fetches the depth model for the camera layer (web/depth.js): onnxruntime-web (MIT, 14 MB) and
 # Depth Anything V2 Small (Apache-2.0, 27 MB). Run it once before `make install`.
 ORT := https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist
@@ -59,7 +64,7 @@ depth:
 	cd web/vendor/depth && curl -fL --remote-name-all $(ORT)/ort.wasm.min.js $(ORT)/ort-wasm-simd-threaded.mjs $(ORT)/ort-wasm-simd-threaded.wasm \
 		https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_quantized.onnx
 
-install: all pictures
+install: all pictures isf
 	install -d "$(CLAP_DIR)"
 	install -m 755 build/clapvisualizer.clap "$(CLAP_DIR)/clapvisualizer.clap"
 	mkdir -p "$(CLAP_DIR)/clapvisualizer.web"

@@ -275,3 +275,18 @@ console.log('Legacy shader names: mapped to the English ones OK');
   assert(test.state.fx.gain === 2 && test.state.sync.hue === '4' && !test.state.img[0].on);
   console.log('Auto mode: phrase rules, calm breaks, looks in range, held effects released, settings restored OK');
 }
+
+// ISF generators: header inputs become uniforms, ES 1 names are translated, a clash with an ES 3 built-in is renamed.
+{
+  const isf = require(path.join(web, 'viz.js'));
+  const source = '/*{"INPUTS":[{"NAME":"gain","TYPE":"float","DEFAULT":0.5},{"NAME":"tint","TYPE":"color"}],"PASSES":[{"TARGET":"t","WIDTH":1,"HEIGHT":1},{"TARGET":"out"}]}*/\n' +
+    'float round(float x) { return floor(x + 0.5); }\nvoid main() { gl_FragColor = texture2D(t, isf_FragNormCoord) * gain * tint; }';
+  const entry = { name: 'T', inputs: [{ NAME: 'gain', TYPE: 'float' }, { NAME: 'tint', TYPE: 'color' }], passes: [{ TARGET: 't' }, { TARGET: 'out' }], source };
+  const before = isf.names.length;
+  isf.addISF([entry, { ...entry, name: 'U', inputs: [{ NAME: 'x', TYPE: 'image' }] }, { ...entry }]);
+  assert.strictEqual(isf.names.length, before + 1); // image input and duplicate names are refused
+  const text = isf.isfSource(entry);
+  assert(text.includes('uniform float gain;') && text.includes('uniform vec4 tint;') && text.includes('uniform sampler2D t;') && !text.includes('sampler2D out;'));
+  assert(text.includes('outColor') && !text.includes('gl_FragColor') && text.includes('#define round isf_round'));
+  console.log('ISF: header inputs, targets, ES 1 names and built-in clashes OK');
+}
