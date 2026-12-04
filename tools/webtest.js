@@ -288,6 +288,37 @@ console.log('Legacy shader names: mapped to the English ones OK');
   const picker = Object.assign(Object.create(Engine.prototype), { state: { pool: 'viz' }, mix: 0, decks: [{ name: 'a' }, { name: 'b' }], pool: () => ['a', 'b', 'c', '◆ ISF · IM-Zozuar-YONANZOOM', '◆ ISF · IM-FractalMountain-resourceheavy'] });
   for (let i = 0; i < 200; i++) assert(['b', 'c'].includes(picker.choose('random')), 'Random skips the heavy shaders');
   picker.state.pool = 'favs'; assert(new Set(Array.from({ length: 300 }, () => picker.choose('random'))).has('◆ ISF · IM-Zozuar-YONANZOOM'), 'favourites stay as they are');
+  // Picture director: layouts stay on the stage, looks only touch look fields, the auto mode deals every picture before it repeats.
+  const { picLayout, picLook, picFits, PIC_LAYOUTS, PIC_LOOKS } = global.window.VJEngine;
+  for (const id of PIC_LAYOUTS) for (let n = 1; n <= 5; n++) {
+    const cells = picLayout(id, n, [1.5, 0.7, 1, 2, 1.2], () => 0.5);
+    assert(cells.length >= 1 && cells.length <= 5, id + ' count');
+    for (const cell of cells) assert([cell.x, cell.y, cell.r, cell.s].every(Number.isFinite) && cell.s > 0.05 && Math.abs(cell.x) <= 1 && Math.abs(cell.y) <= 1, id + ' ' + JSON.stringify(cell));
+  }
+  assert(picLayout('solo', 5, [1]).length === 1 && picLayout('quad', 1).length === 4 && picLayout('burst', 5).length === 5);
+  assert(picFits(1).includes('solo') && !picFits(1).includes('duo') && picFits(2).join() === 'duo,cascade,pile,tunnel' && picFits(4).includes('quad') && picFits(5).includes('burst') && !picFits(5).includes('quad'));
+  for (const id of PIC_LOOKS) assert(Object.keys(picLook(id, 1, () => 0.5)).every(key => key in normalize({ v: 2 }).img[0]), 'look fields exist: ' + id);
+  assert(picLook('clean').par === 0 && picLook('depth').par > 0 && picLook('kaleido').tile === 3);
+  const pn = normalize({ v: 2, picAuto: { on: 1, bars: 3, count: 9, layouts: ['duo', 'x', 'duo'], moods: 'no', pool: ['a.jpg', 5], shuffle: false } }).picAuto;
+  assert(pn.on === true && pn.bars === 4 && pn.count === 5 && pn.layouts.join() === 'duo' && pn.moods.length === 0 && pn.pool.join() === 'a.jpg' && pn.shuffle === false && pn.looks === true, JSON.stringify(pn));
+  const director = Object.assign(Object.create(Engine.prototype), { state: normalize({ v: 2 }), pictures: ['a', 'b', 'c', 'd', 'e', 'f'], images: ['', '', '', '', ''], stills: [],
+    transport: { playing: false, bpm: 0, tsNum: 4, tsDen: 4 }, syncImages() {}, sendState() { sends++; }, shot() { shots++; } });
+  let sends = 0, shots = 0, lcg = 7;
+  const deal = () => (lcg = (lcg * 16807) % 2147483647) / 2147483647;
+  director.state.picAuto = { ...director.state.picAuto, on: true, count: 3, bars: 2 };
+  const seen = new Set(), picked = () => director.state.img.filter(layer => layer.on).map(layer => layer.src);
+  director.picCompose(0, deal); const first = picked(); director.picCompose(0, deal); const second = picked();
+  assert(first.length === 3 && new Set(first).size === 3 && second.length === 3 && new Set([...first, ...second]).size === 6, 'a deck of six pictures: ' + first + ' | ' + second);
+  director.state.picAuto.pool = ['a', 'b']; director.picCompose(0, deal);
+  assert(picked().length === 2 && picked().every(name => ['a', 'b'].includes(name)), 'pool limits the pictures and their number');
+  director.state.picAuto.pool = []; director.state.img[2].src = '@cam'; director.images[2] = '@cam'; director.state.img[2].on = true;
+  director.picCompose(0, deal); assert(director.state.img[2].src === '@cam' && director.state.img[2].on, 'the camera slot is left alone');
+  assert(shots >= 1 && sends >= 4, 'flourish and state go out');
+  sends = 0; director.picBar = null;
+  for (let t = 0; t < 12000; t += 100) director.picAutoTick(t, 0);
+  assert(sends === 3, 'first bar, then every 2 bars (2.67 s each): ' + sends);
+  director.state.picAuto.on = false; sends = 0; for (let t = 0; t < 6000; t += 100) director.picAutoTick(t, 0); assert(sends === 0, 'off means off');
+  console.log('Picture director: layouts on stage, looks, picture auto deals every picture, pool, camera slot untouched, own bar clock OK');
   console.log('Render scale: steps down on slow frames, probes up after a wait, backs off after a failed probe, pinned by ?scale OK');
 }
 

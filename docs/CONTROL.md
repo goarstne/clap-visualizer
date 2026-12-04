@@ -209,3 +209,11 @@ Every image slot has `par` (0 to 1, strength) and `parMode` (0 orbit, 1 sway, 2 
 
 The display renders at window size × device pixel ratio (at most 2). `engine.js` `adapt()` keeps the median of the last 20 frame times: above 21 ms (under 48 fps) all canvases step down to 0.8× (0.6× above 36 ms, floor 0.2 of the window); after a quiet 8 s it probes one step up, and a probe that fails within 6 s doubles that wait (up to 60 s). The page stretches the canvases, so only sharpness changes. The last value is kept in `localStorage.vjScale`. `?scale=0.5` pins the scale and switches the adaptation off; `?stats=1` shows fps, scale and canvas size in the corner. The live depth map for the camera runs at most three times a second.
 
+## Pictures page and picture auto
+
+The 🖼 page of `remote.html` (`#pg-pics`) has the gallery, the five slots with a few faders for the selected one, eight layouts, eight looks and the switch of the picture auto. The ⚙ page (`#pg-autocfg`) holds the rest of its settings.
+
+`{"type":"pic","op":"layout","id":"solo|duo|triptych|quad|cascade|pile|tunnel|burst"}` puts the first slots on the stage (the grids use 1, 2, 3 and 4 slots, the others all five; slots after that go off, camera slots stay as they are). `op:"look"` with `id` `clean|pulse|kaleido|dream|depth|ghost|glitch|neon` sets blend, opacity, tiling, mirror, spin, pulse, hue, wobble and parallax of the slots that are on. `op:"next"` makes one new composition, `op:"clear"` switches all pictures off. The display applies them and sends the new state. Geometry changes glide because the layer values are smoothed.
+
+`picAuto` in the state: `on`, `bars` (1, 2, 4, 8, 16), `count` (1 to 5), `layouts` and `moods` (the allowed layout and look ids, empty = all), `pool` (file names that may appear, empty = all pictures), `looks`, `flourish`, `parallax`, `shuffle` (all default true). It runs on the bar clock of the host (90 BPM without a transport) and composes on the first bar after it is switched on and every `bars` bars. Shuffle deals a deck, so each picture appears once before any repeats; without it the list runs in order. While it is on, the 🤖 Auto mode does not touch the pictures.
+

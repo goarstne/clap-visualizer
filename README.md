@@ -80,6 +80,11 @@ For the stream, **`overlay.html`** is a transparent 1920×1080 OBS browser sourc
 </tr>
 </table>
 
+**Picture layouts and looks** from the 🖼 page, shown with the public-domain demo pictures:
+
+<img src="docs/shots/pictures-layouts.jpg" alt="Eight picture layouts" width="900">
+<img src="docs/shots/pictures-looks.jpg" alt="Eight picture looks" width="900">
+
 **Depth parallax** turns a flat picture into a small 3D scene, here the Pillars of Creation (public domain):
 
 <img src="docs/shots/depth-parallax.gif" alt="Depth parallax on a Hubble picture" width="560">
@@ -112,6 +117,10 @@ Everything is played from a tablet (or any browser). Landscape iPad is the main 
 <td width="50%"><img src="docs/shots/remote-dj.jpg" alt="DJ page"><br><sub><b>🎧 DJ</b>: djay Pro track, tempo, song part, stems, lyrics</sub></td>
 <td width="50%"><img src="docs/shots/remote-auto.jpg" alt="Auto director settings"><br><sub><b>🤖 Auto</b>: the director's looks, fills and pools</sub></td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/shots/remote-pictures.jpg" alt="Pictures page"><br><sub><b>🖼 Pictures</b>: gallery, slots, eight layouts, eight looks and the picture auto</sub></td>
+<td width="50%"><img src="docs/shots/remote-picture-auto.jpg" alt="Picture auto settings"><br><sub><b>⚙ Auto page</b>: which layouts and looks the picture auto may use</sub></td>
+</tr>
 </table>
 
 The graffiti wall, the sound-card start window, the plugin window and the QR share picture are shown further down.
@@ -136,6 +145,8 @@ The graffiti wall, the sound-card start window, the plugin window and the QR sha
 |---|---|
 | **Five image layers** | Drag, pinch, rotate, opacity, six blend modes, tiling, mirror, flips, invert, hue, wobble, bass pulse, alpha and stretch reaction, depth cut, pin across scenes |
 | **Depth parallax** | A DepthFlow-style 3D camera move over any picture or the live camera: orbit, sway, nod or a swing with the bar, driven by the kick; depth from Depth Anything |
+| **Pictures page (🖼)** | Gallery of everything in `pictures/`, five slots, one tap puts a picture into the selected slot; **eight layouts** (full screen, duo, triptych, quad, cascade, pile, tunnel, burst) and **eight looks** (clean, pulse, kaleido, dream, depth 3D, ghost, glitch, neon) in one tap each |
+| **Picture auto** | Its own director for pictures: every 1 to 16 bars a new composition of 1 to 5 pictures with a fitting layout, a look, optional depth parallax and a zoom, spin or flash on the bar. Every picture comes up once before any repeats; ★ in the gallery picks which pictures take part; the ⚙ page limits layouts and looks. Runs without the 🤖 Auto mode, which then leaves the pictures alone |
 | **Image shots** | Zoom, spin and flash one-shots, plus light drawing with up to three fingers |
 | **Live camera** | Phone, tablet or webcam into any image slot over WebRTC |
 | **Camera FX** | **Datamosh** (macroblocks smear with the motion), **VHS tape** (wobble, tracking band, dropouts, head-switching noise) and **glitch**; six one-tap looks, hold-to-mosh, I-FRAME to bring the picture back |
