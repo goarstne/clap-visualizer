@@ -1,38 +1,113 @@
 <div align="center">
 
-# CLAP Visualizer
+# 🎛️ CLAP Visualizer
 
-**Your DAW makes the music. Your browser makes the show. Your iPad takes control.**
+### Your DAW or DJ app makes the music. Your browser makes the show. Your iPad takes control.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8.svg)](LICENSE)
-![Format: CLAP](https://img.shields.io/badge/Plugin-CLAP-a855f7)
-![Platform: Linux ARM64](https://img.shields.io/badge/Linux-ARM64-22c55e)
+![Plugin: CLAP](https://img.shields.io/badge/Plugin-CLAP-a855f7)
+![Linux ARM64 / x86_64](https://img.shields.io/badge/Linux-ARM64%20%7C%20x86__64-22c55e)
+![macOS: djay Pro bridge](https://img.shields.io/badge/macOS-djay%20Pro%20bridge-f59e0b)
+![WebGL2](https://img.shields.io/badge/WebGL2-Butterchurn%20%2B%20raymarching-ef4444)
+![Ableton Link](https://img.shields.io/badge/Ableton-Link-111827)
 
-An audio-reactive VJ playground for REAPER: a lightweight native CLAP effect streams audio and transport to a browser, with a touch controller on your tablet. Built on Linux ARM64 with Omarchy, C++, WebGL2 and Butterchurn.
+An audio-reactive **VJ studio in the browser**. A lightweight native CLAP effect streams audio and transport from REAPER (or any CLAP host) to a WebGL2 display, a **Node bridge** does the same for **djay Pro on the Mac**, and your **tablet becomes the control surface**: two-deck mixing, MilkDrop and raymarched fractals, graffiti tags, live camera with datamosh and VHS, an auto-director for hip-hop sets, and a Twitch overlay with track info and lyrics.
 
-[**Watch the demo ↗**](https://github.com/goarstne/clap-visualizer/releases/download/v1.1.0/clap-visualizer-demo.mp4) · [**Graffiti tags demo ↗**](https://github.com/goarstne/clap-visualizer/releases/download/v1.1.0/clap-visualizer-tags-demo.mp4) · [**Download & releases**](https://github.com/goarstne/clap-visualizer/releases) · [**Control protocol**](docs/CONTROL.md)
+[**▶ Watch the demo**](https://github.com/goarstne/clap-visualizer/releases/download/v1.1.0/clap-visualizer-demo.mp4) · [**🎨 Graffiti demo**](https://github.com/goarstne/clap-visualizer/releases/download/v1.1.0/clap-visualizer-tags-demo.mp4) · [**Releases**](https://github.com/goarstne/clap-visualizer/releases) · [**Control protocol**](docs/CONTROL.md) · [**djay OSC**](docs/DJAY_OSC.md)
 
 ![iPad controller mockup using the real web interface](docs/ipad-control.png)
 
 </div>
 
-## What you can do
+## Gallery
 
-- **Mix two visual decks:** A/B crossfader, timed transitions, automatic switching and beat/bar quantization driven by host transport.
-- **Explore MilkDrop and shaders:** bundled Butterchurn presets plus nine visual types: spectrum, oscilloscope, circle, tunnel, plasma, stars, grid and the raymarched 3D fractals Mandelbulb and Mandelbox, all modulated by Clubber-style 4D vectors (`[energy, envelope, trigger, pitch]`). Search presets, filter groups and save favorites.
-- **Perform with touch:** four assignable XY pads, spring return, effect faders and 16 momentary effects, including blackout, invert, kaleidoscope, RGB split, freeze and strobe.
-- **Let it run by itself:** the **🤖 Auto** switch hands the show to the display, tuned for hip-hop. It thinks in bars and phrases: a new look every 8 bars (speed, colour, one strong effect such as kaleidoscope, mirror or trails, a zoom that bounces on the beat), a new preset every 16 bars from your pool, short fills (shockwave, glitch, stutter …) at the end of every four bars, bigger moments and image shots when the drums hit harder than usual, now and then one of your images for 8 bars and a new graffiti look. Breaks stay calm. Strobe, blackout, freeze, stems and the camera stay with you, 🔒 Locked keeps the preset, and switching Auto off brings back your settings. With Link or the REAPER transport it hits the downbeat; without, it counts at 90 BPM.
-- **Pages for the iPad:** three icons in the header open full-screen pages with big targets: **📷 Camera** (start, flip, show, depth cut, mosh/VHS/glitch, looks, hold-to-mosh, I-FRAME), **🚀 Fractal** (flight, pace, new start, Mandelbulb/Mandelbox/Menger) and **🎧 DJ** (title, artist, tempo and song part from djay Pro, what Neural Mix lets through, Auto, lyrics, a button that brings the OBS title up). The small controls on the main page stay as they are.
-- **Play it like an instrument:** the **🎛 Perform** switch turns the controller into 98 pads (12 × 9 on a landscape tablet), coloured by function: presets from your favourites, the built-in shader visuals, effects that last as long as you hold them, kaleidoscope shapes, images with their blend modes and shots, camera and all graffiti tag looks. Hold **LOCK** and tap an effect to keep it on, press longer for a tooltip. Nothing switches by itself in this mode. Eight hard effects live only here: glitch, stutter, tunnel, neon edges, pixel, vortex, thermal and shockwave.
-- **Paint with images:** five image layers with drag, pinch, rotation, opacity, six blend modes, tiling, hue, wobble and bass pulse. Trigger zoom, spin and flash shots; draw light with up to three fingers.
-- **Bring a camera in:** **📷 Cam** on the controller puts the live camera of that phone or tablet into an image slot, where it takes blend modes, tiling, hue and all effects like any picture. A webcam on the display computer works too. On the 📷 page of the controller (big faders, six one-tap looks, a huge hold-to-mosh pad) three faders per camera slot make it dirty: **Cam datamosh** (macroblocks smear along the movement and do not come back), **Cam VHS** (tape wobble, tracking band, smeared colour, grain, dropouts, head-switching noise) and **Cam glitch** (shifted rows and blocks, split colours). The kick pushes the mosh and the glitch, the bass splits the colours. In Perform, **CAM MOSH** moshes while held and **I-FRAME** brings the live picture back at once; a new Auto look does that too.
-- **Tag the wall & spray lyrics:** a switch turns the controller into a 16:9 canvas. Draw graffiti tags with your finger (or stream strokes directly onto the visuals with **🚿 Live**), choose from three spray-can caps (**Skinny**, **Fat** with aerosol mist and splatter, **Chisel** for 38° calligraffiti), or spray single-stroke handstyle lyrics from a multi-line **📋 Queue** (manual or beat-synced every 2/4/8 bars, with underline, crown, halo or quote flairs). A finished tag is mixed into the visuals and runs through mirror, kaleidoscope, colour and trails. Sixteen buttons replay, burst and wipe the tags, restyle them (pulse, drip, neon, glitch, rainbow), move them in time with the host (zoom, rotation, drift, wave, trail) or melt them into the picture (light, negative, melt).
-- **Fly into the fractals:** **🚀 Flight** gives Mandelbulb, Mandelbox and the self-similar Menger sponge an autopilot: the camera dives endlessly into the structure, slows in front of walls (it can never fly through one), is pushed by the kick and rolls with the lead. Pace, **↻ New start** and the choice of fractal are on the 🚀 page of the controller; the first two fade out and start again about once a minute, Menger never ends. With Auto and a song the part sets the pace.
-- **Shape the response:** Kick, Bass, Lead and Hats selectors with live level meters, beat trigger indicators and detected pitch note badges. Driven by Clubber-style musical frequency and transient analysis (not AI stem separation).
-- **Recall a look:** eight scene slots, beat-linked effects and visual state saved with the REAPER project. Favorites and pad assignments stay in the browser.
-- **Keep audio intact:** stereo float/double passthrough; visualization and networking run outside the audio callback.
-- **Bring your friends in:** scan a QR code in the plugin window to join from a phone, or start a Cloudflare tunnel with one click and share the link as a ready-made picture. Guests can watch, hear the master bus and play along.
-- **Run locally:** plugin-served display and controller over HTTP/WebSocket, with bundled browser libraries and no cloud account.
+<table>
+<tr>
+<td width="33%"><img src="docs/shots/display-mandelbulb.jpg" alt="Raymarched Mandelbulb"><br><sub><b>Mandelbulb</b>: raymarched 3D fractal with autopilot flight</sub></td>
+<td width="33%"><img src="docs/shots/display-menger.jpg" alt="Menger sponge"><br><sub><b>Menger sponge</b>: the camera dives in and never ends</sub></td>
+<td width="33%"><img src="docs/shots/display-tunnel.jpg" alt="Tunnel shader"><br><sub><b>Built-in shaders</b> next to 250+ MilkDrop presets</sub></td>
+</tr>
+<tr>
+<td colspan="3"><img src="docs/shots/remote-main.jpg" alt="Main controller page"><br><sub><b>Main page</b>: decks, crossfader, presets, five image layers, XY pads, 16 momentary effects, scenes and effect faders</sub></td>
+</tr>
+<tr>
+<td colspan="3"><img src="docs/shots/remote-perform.jpg" alt="Perform pads"><br><sub><b>Perform</b>: 98 colour-coded pads, one hand, no menus</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/shots/remote-camera.jpg" alt="Camera page"><br><sub><b>📷 Camera</b>: datamosh, VHS, glitch, looks, hold-to-mosh</sub></td>
+<td width="50%"><img src="docs/shots/remote-fractal.jpg" alt="Fractal page"><br><sub><b>🚀 Fractal</b>: flight, pace, new start</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/shots/remote-dj.jpg" alt="DJ page"><br><sub><b>🎧 DJ</b>: djay Pro track, tempo, song part, stems, lyrics</sub></td>
+<td width="50%"><img src="docs/shots/remote-auto.jpg" alt="Auto director settings"><br><sub><b>🤖 Auto</b>: the director's looks, fills and pools</sub></td>
+</tr>
+</table>
+
+## Features
+
+### 🎚️ Mixing and visuals
+| | |
+|---|---|
+| **Two visual decks** | A/B crossfader, timed blends (0 to 10 s), swap, next/prev/random, automatic switching, quantized to beat, bar or 4 bars from the host transport |
+| **MilkDrop** | Bundled Butterchurn presets with search, group filter, favourites and pool filter (All / Milk / Shader / Favs) |
+| **Ten built-in shaders** | Spectrum, oscilloscope, circle, tunnel, plasma, stars, grid and the raymarched **Mandelbulb**, **Mandelbox** and **Menger sponge** |
+| **Musical analysis** | Kick, bass, lead and hats as Clubber-style 4D vectors (`[energy, envelope, trigger, pitch]`), live meters, trigger lights and detected note names |
+| **Stem selectors** | Kick, Bass, Lead and Hats switches decide which part of the sound drives the visuals |
+| **Effects** | 16 momentary effects (flash, blackout, invert, freeze, kick, mirror, kaleido, strobe, zoom, spin, RGB split, trails, hue, mono, shake, turbo) plus 8 hard ones in Perform (glitch, stutter, tunnel, neon edges, pixel, vortex, thermal, shockwave) |
+| **Faders and XY pads** | 18 effect faders, each linkable to the beat, four assignable XY pads with spring return |
+| **Scenes** | Eight slots, tap to load, hold to save, saved with the project |
+
+### 🖼️ Images, camera and graffiti
+| | |
+|---|---|
+| **Five image layers** | Drag, pinch, rotate, opacity, six blend modes, tiling, mirror, flips, invert, hue, wobble, bass pulse, alpha and stretch reaction, depth cut, pin across scenes |
+| **Image shots** | Zoom, spin and flash one-shots, plus light drawing with up to three fingers |
+| **Live camera** | Phone, tablet or webcam into any image slot over WebRTC |
+| **Camera FX** | **Datamosh** (macroblocks smear with the motion), **VHS tape** (wobble, tracking band, dropouts, head-switching noise) and **glitch**; six one-tap looks, hold-to-mosh, I-FRAME to bring the picture back |
+| **Depth cut** | Depth Anything V2 keeps what is close and makes the background transparent |
+| **Graffiti wall** | Draw tags with your finger, three spray-can caps (skinny, fat with aerosol mist, chisel), live spraying, undo, wipe |
+| **Tag looks and motion** | Pulse, drips, neon, glitch, rainbow, zoom, spin, drift, wave, trail, light, negative, melt, all tempo-synced |
+| **Lyric tagging** | Multi-line queue sprayed as single-stroke handstyle with underline, crown, halo or quote flairs, manual or every 2/4/8 bars |
+
+### 🚀 Fractals
+| | |
+|---|---|
+| **Autopilot flight** | The camera dives endlessly into Mandelbulb, Mandelbox and Menger, brakes in front of walls, is pushed by the kick and rolls with the lead |
+| **Controls** | Pace (0.25× to 3×), new start, choice of fractal; with Auto and a song, the song part sets the pace |
+
+### 🤖 Auto director (made for hip-hop)
+| | |
+|---|---|
+| **Thinks in bars and phrases** | New look every 8 bars, new preset every 16, fills at the end of every 4 bars, bigger moments when the drums hit harder |
+| **Reads the song** | Verse, chorus and breaks from djay Pro; with the drums out in Neural Mix it plays a calm break |
+| **Camera director** | Cycles full-screen tiles, rotation, mirror, flips and invert on bars, cues and segments |
+| **You stay in charge** | Intensity, pools, which parts are automatic, 🔒 lock the preset; strobe, blackout, freeze and stems stay manual; switching Auto off restores your settings |
+
+### 🎧 DJ and streaming
+| | |
+|---|---|
+| **djay Pro bridge (macOS)** | `tools/djay-bridge.js` reads djay's OSC: deck on air, tempo, bar, song position, song part, Neural Mix stems and cue jumps; no plugin, no npm packages |
+| **Twitch overlay** | `overlay.html` is a 1920×1080 OBS browser source with artist, title, BPM and part, shown when a track starts |
+| **Synced lyrics** | From local `.lrc`/`.txt`, LRCLIB or lyrics.ovh, sprayed onto the wall as graffiti; reload button on the DJ page |
+| **Ableton Link** | Follow the tempo and bar of djay Pro, Traktor or Live |
+| **Live mode** | No DAW: start window for Linux with *Live* and *Live + Auto DJ* |
+
+### 📱 Control and sharing
+| | |
+|---|---|
+| **Touch-first remote** | Relative faders, XY pads, momentary and latching buttons, big iPad pages for Camera, Fractal and DJ |
+| **Perform mode** | 98 pads (12 × 9 landscape), coloured by function, LOCK to keep effects on |
+| **Phones and guests** | QR code in the plugin window, start page for remote-only or display + remote, optional one-click Cloudflare tunnel |
+| **Listen along** | Hear the master bus on any device (16-bit stereo, about 1.5 Mbit/s) |
+| **Self-updating pages** | Open pages hash the served files and reload themselves after an update |
+| **Local and private** | No cloud account, bundled libraries, WebSocket only for pages served by the host |
+
+### 🔊 Audio and plugin
+| | |
+|---|---|
+| **Clean passthrough** | Stereo float/double passthrough; analysis and networking run outside the audio callback |
+| **Host integration** | CLAP state extension keeps the controller state in the DAW project |
+| **Open protocol** | Plain JSON over WebSocket, documented in [PROTOCOL.md](docs/PROTOCOL.md) and [CONTROL.md](docs/CONTROL.md) |
 
 ## Graffiti tags
 
