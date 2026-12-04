@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/banner.jpg" alt="CLAP Visualizer: graffiti track tags, 3D fractals, live VJ studio" width="100%">
+
 # 🎛️ CLAP Visualizer
 
 ### Any sound in. Live visuals out. Your iPad on the faders.
@@ -7,7 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-38bdf8.svg)](LICENSE)
 ![Plugin: CLAP](https://img.shields.io/badge/Plugin-CLAP-a855f7)
 ![Linux ARM64](https://img.shields.io/badge/Linux-ARM64-22c55e)
-![macOS: djay Pro bridge](https://img.shields.io/badge/macOS-djay%20Pro%20bridge-f59e0b)
+[![djay Pro: OSC](https://img.shields.io/badge/djay%20Pro-OSC%20support-f59e0b)](docs/DJAY_OSC.md)
+![Twitch: OBS overlay](https://img.shields.io/badge/Twitch-OBS%20overlay-9146ff)
 ![WebGL2](https://img.shields.io/badge/WebGL2-Butterchurn%20%2B%20raymarching-ef4444)
 ![Ableton Link](https://img.shields.io/badge/Ableton-Link-111827)
 
@@ -33,6 +36,22 @@ The visuals always run in a browser (WebGL2). What changes is how the sound and 
 | **Start with** | `make install`, add the effect | `clapvisualizer` start window | `node tools/djay-bridge.js` | `node tools/djay-bridge.js`, open `/?input=1` |
 
 All four serve the **same display, controller and overlay pages** and speak the same WebSocket protocol, so everything below works in every mode. Details: [plugin setup](#setup-linux-arm64-reaper-and-omarchy), [live mode](#live-mode-without-reaper), [djay Pro and Twitch](#streaming-a-djay-pro-set-to-twitch-macos-obs), [Link](#ableton-link-djay-pro-traktor-live).
+
+## 🎧 djay Pro OSC support
+
+CLAP Visualizer speaks **[algoriddim djay Pro](https://www.algoriddim.com/djay-pro-mac)'s built-in OSC**. Switch on *Enable OSC* in djay (Settings → Advanced), start `node tools/djay-bridge.js` and the show follows your set, with no plugin and no extra software on the DJ side.
+
+| djay Pro sends | CLAP Visualizer does |
+|---|---|
+| **Deck on air** (crossfader, line faders, play state, meters) | Picks the deck you actually hear, also in a 4-deck setup |
+| **Tempo, bar, beat phase, song position** | Beat grid for quantized triggers, beat pulse and every tempo-synced effect, with a true play/stop that Link cannot tell |
+| **Artist and title** | Sprays them onto the wall as graffiti, shows the OBS lower third, fetches synced lyrics |
+| **Song part** (verse, chorus, ...) | The Auto director changes pace and camera with the part; fractal flight speeds up in the chorus |
+| **Neural Mix stems** | With the drums turned out, the visuals play a calm break; vocals and drums scale the reaction |
+| **Cue and hot-cue jumps** | Cut to a new preset and camera look on the cue |
+| **Crossfader** | Optional **DJ Mix** link: the visual crossfader follows the audio crossfader |
+
+OSC runs one way (djay to the visualizer), so nothing in your djay setup can be changed from here. Full address list and design notes: [docs/DJAY_OSC.md](docs/DJAY_OSC.md). *djay and algoriddim are trademarks of algoriddim GmbH; this is an independent open-source project and not affiliated with or endorsed by algoriddim.*
 
 ## Gallery
 
